@@ -69,4 +69,7 @@ AI agents as participants, Classes of Service, Flow Efficiency, provisioning syn
 - A Local Account can be reset or disabled only by a System Administrator, or by someone whose Delegable Grants cover every Organization where that account holds a Grant, at the same Role or higher.
 - Only a System Administrator can reset a System Administrator's Local Account, or a Local Account that holds no Grants.
 - In OIDC Login Mode, only System Administrators' Local Accounts work. Switching from Local to OIDC offers a one-time migration that matches Local Accounts to OIDC identities by email.
-- No MFA in the prototype. Passwords are hashed with Argon2.
+- A Local Account has a unique, case-insensitive username (letters, digits, `.`, `_`, `-`). The only password rule is that it cannot be empty.
+- After three failed sign-ins for the same username from the same address, further attempts from that address are refused for 30 minutes. A failed sign-in never reveals whether the username exists. Sign-ins and failures are kept in a sign-in log, separate from History.
+- Disabling a Local Account offboards its Member, with the trigger "Local Account disabled".
+- No MFA in the prototype.

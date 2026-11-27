@@ -45,7 +45,9 @@ SQL loaders live in `apps/server/src/loaders/`. Each must return exactly the dom
 - The server is stateless: sessions live in Postgres, and replicas coordinate only through Postgres.
 - Boards update live via Server-Sent Events. Changes are announced with Postgres `LISTEN/NOTIFY` so every replica receives them, and each event is filtered by what its recipient can see.
 - Sign-in uses OIDC or Local Accounts according to Login Mode (ADR 0005).
-- The web app uses a cookie session (HttpOnly, Secure, SameSite=Lax) stored in Postgres, expiring after 12 hours idle or 7 days at most.
+- Authentication is by opaque bearer token in the `Authorization` header; there are no cookies and no JWTs (ADR 0008). A Session's token expires after 12 hours idle or 7 days at most and is deleted on sign-out or offboarding.
+- On first start with an empty database, the server creates the Root Organization and one System Administrator's Local Account from `KANTBAN_ADMIN_USERNAME` and `KANTBAN_ADMIN_PASSWORD` (recorded in History as done by `system`), and refuses to start without them. Later starts ignore them.
+- Local Account passwords are stored only as Argon2id hashes (a WebAssembly implementation) and never enter the domain or History.
 - Integrations use Personal Access Tokens: they act as the Member who created them, are shown once and stored only as a hash, expire within a year, and can be revoked by their Member or a System Administrator. Creating and revoking them is recorded in History.
 
 ## Deliverables
