@@ -1,0 +1,5 @@
+# The server loads a partial Snapshot for each command
+
+The domain's `execute` decides over a Snapshot, but no request can afford to load the whole enterprise. The server therefore builds a partial Snapshot for each command. It loads all of the Rights, because the Organization tree and Grants are small and Grant checks walk the tree. From the Flow it loads only what the command can affect: the Work Item, its Board, its chain of ancestors, each ancestor's children, those items' Boards, and the Level Schemes. Moving an Organization, a rare administrative command, loads its whole subtree.
+
+We rejected loading everything (it does not scale), keeping the Snapshot in server memory (it breaks stateless replicas), and having the domain fetch data as it goes (it makes the domain asynchronous and impure, against ADR 0004). The cost is that a loader which forgets something lets the domain decide on incomplete data without noticing. Tests guard against this by requiring that a command's outcome on its partial Snapshot is identical to its outcome on the full one.

@@ -12,7 +12,7 @@ A pnpm workspace monorepo, TypeScript throughout:
 
 ## API
 
-REST under a `/v1` path prefix; changes within a version are additive only. The API is code-first: Zod schemas validate requests and provide TypeScript types, and the OpenAPI spec is generated from them.
+REST under a `/v1` path prefix; changes within a version are additive only. Resources are modelled the way integrators expect (`GET /v1/boards/{id}`, `POST /v1/boards/{id}/work-items`, `PATCH /v1/work-items/{id}`, `POST /v1/organizations/{id}/grants`, …), and each write endpoint maps to exactly one domain command. The API is code-first: Zod schemas validate requests and provide TypeScript types, and the OpenAPI spec is generated from them.
 
 ## Data
 
@@ -21,6 +21,15 @@ REST under a `/v1` path prefix; changes within a version are additive only. The 
 - Derived State is recomputed in the same transaction as the change, walking up every ancestor (one per Level). Each ancestor's change gets its own History entry.
 - Flow metrics are computed from History when they are viewed. Caching can be added if they prove slow.
 - The Organization tree is stored as `ltree` paths with a GiST index. Visibility is a single indexed query over the descendants of a Member's Granted Organizations. Moving an Organization rewrites its subtree's paths in the same transaction.
+
+## Commands and persistence
+
+- Each command runs as load → `execute` → persist inside one Postgres `SERIALIZABLE` transaction, retried a few times on a serialization conflict. Postgres advisory locks per Board are the fallback if conflicts on busy Boards become a problem.
+- Loading builds a partial Snapshot per command kind (ADR 0007).
+- Current state lives in relational tables: `organizations` (with `ltree` path), `grants`, `level_schemes`, `boards`, `columns`, `work_items` (with `rank`).
+- History is one append-only `history` table: `at`, `actor`, `kind`, a JSON `payload`, and indexed `work_item_id`, `board_id` and `organization_id` columns for metrics and audit queries.
+- Database access uses Kysely over `pg` (both pure JS), with Kysely's migrator. There is no ORM: the domain is the model.
+- The server generates UUIDv7 identities and passes them into commands. Write endpoints accept an optional `Idempotency-Key` header; keys are kept for 24 hours so client retries never apply a command twice.
 
 ## Runtime
 
