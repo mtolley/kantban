@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { columnOf, executeFlow, stateOf, type Flow, type FlowCommand, type Rights } from "./index.ts";
+import { columnOf, executeFlow, parentOf, stateOf, type Flow, type FlowCommand, type Rights } from "./index.ts";
 
 // Root (Level Scheme: Initiative → Story)
 // ├── Imaging  — Programme Board (Initiatives)
@@ -197,5 +197,146 @@ describe("Adding Work Items", () => {
     expect(
       executeFlow(withItOrganization, withHospitalIt, "alice", { kind: "addWorkItem", workItemId: "x", columnId: "it-todo", parentId: "triage" }, at),
     ).toMatchObject({ ok: false, reason: expect.stringMatching(/same Level Scheme/) });
+  });
+});
+
+describe("Re-parenting Work Items", () => {
+  // MRI's Story is Done and CT's has not started, so Triage is In Progress.
+  const start: Flow = run(
+    {
+      ...flow,
+      workItems: [
+        ...flow.workItems,
+        { id: "reporting", boardId: "programme", columnId: "backlog", parentId: null, archived: false },
+      ],
+    },
+    { kind: "moveWorkItem", workItemId: "mri-1", columnId: "mri-done" },
+  );
+  const moveToReporting = { kind: "reparentWorkItem", workItemId: "mri-1", parentId: "reporting" } as const;
+
+  test("the new parent's derived State takes the re-parented child into account", () => {
+    expect(stateOf(run(start, moveToReporting), "reporting")).toBe("Done");
+  });
+
+  test("the old parent's derived State no longer counts the re-parented child", () => {
+    expect(stateOf(run(start, moveToReporting), "triage")).toBe("Not Started");
+  });
+
+  test("re-parenting is recorded in History along with both parents' derived moves", () => {
+    expect(executeFlow(rights, start, "alice", moveToReporting, at)).toMatchObject({
+      ok: true,
+      history: [
+        { kind: "workItemReparented", workItemId: "mri-1", from: "triage", to: "reporting" },
+        { kind: "workItemMoved", workItemId: "triage", derived: true, to: { state: "Not Started" } },
+        { kind: "workItemMoved", workItemId: "reporting", derived: true, to: { state: "Done" } },
+      ],
+    });
+  });
+
+  test("a new parent must be at the Level directly above", () => {
+    expect(
+      executeFlow(rights, start, "alice", { kind: "reparentWorkItem", workItemId: "mri-1", parentId: "ct-1" }, at),
+    ).toMatchObject({ ok: false, reason: expect.stringMatching(/Level directly above/) });
+  });
+});
+
+describe("Archiving Work Items", () => {
+  const archive = (workItemId: string) => ({ kind: "archiveWorkItem", workItemId }) as const;
+  const mriDone = run(flow, { kind: "moveWorkItem", workItemId: "mri-1", columnId: "mri-done" });
+
+  test("a parent ignores Archived children when deriving its State", () => {
+    expect(stateOf(run(mriDone, archive("ct-1")), "triage")).toBe("Done");
+  });
+
+  test("a parent whose children are all Archived can be moved by hand again", () => {
+    const allArchived = run(flow, archive("mri-1"), archive("ct-1"));
+    expect(executeFlow(rights, allArchived, "alice", { kind: "moveWorkItem", workItemId: "triage", columnId: "shipped" }, at)).toMatchObject({ ok: true });
+  });
+
+  test("archiving a parent detaches its children rather than archiving them", () => {
+    expect(parentOf(run(flow, archive("triage")), "mri-1")).toBeNull();
+  });
+
+  test("an Archived Work Item cannot be moved", () => {
+    expect(
+      executeFlow(rights, run(flow, archive("mri-1")), "alice", { kind: "moveWorkItem", workItemId: "mri-1", columnId: "mri-doing" }, at),
+    ).toMatchObject({ ok: false });
+  });
+
+  test("an Archived Work Item cannot become a parent", () => {
+    expect(
+      executeFlow(rights, run(flow, archive("triage")), "alice", { kind: "reparentWorkItem", workItemId: "mri-1", parentId: "triage" }, at),
+    ).toMatchObject({ ok: false, reason: expect.stringMatching(/Archived/) });
+  });
+
+  test("archiving is recorded in History", () => {
+    expect(executeFlow(rights, mriDone, "alice", archive("ct-1"), at)).toMatchObject({
+      ok: true,
+      history: [
+        { kind: "workItemArchived", workItemId: "ct-1" },
+        { kind: "workItemMoved", workItemId: "triage", derived: true, to: { state: "Done" } },
+      ],
+    });
+  });
+});
+
+describe("Moving Work Items between Boards", () => {
+  const started = run(flow, { kind: "moveWorkItem", workItemId: "mri-1", columnId: "mri-doing" });
+  const handToCt = { kind: "moveWorkItemToBoard", workItemId: "mri-1", boardId: "ct-board" } as const;
+
+  test("a Work Item handed to another Board lands in that Board's first Column for its State", () => {
+    expect(columnOf(run(started, handToCt), "mri-1")).toBe("ct-doing");
+  });
+
+  test("the hand-over is recorded as a move, so Cycle Time carries across", () => {
+    expect(executeFlow(rights, started, "alice", handToCt, at)).toMatchObject({
+      ok: true,
+      history: [
+        { kind: "workItemMoved", workItemId: "mri-1", derived: false, from: { columnId: "mri-doing" }, to: { columnId: "ct-doing", state: "In Progress" } },
+      ],
+    });
+  });
+
+  test("a Work Item cannot be moved to a Board at a different Level", () => {
+    expect(
+      executeFlow(rights, started, "alice", { kind: "moveWorkItemToBoard", workItemId: "mri-1", boardId: "programme" }, at),
+    ).toMatchObject({ ok: false, reason: expect.stringMatching(/Level/) });
+  });
+
+  test("moving between Boards requires Contributor on both Boards' Organizations", () => {
+    const mriOnly: Rights = {
+      ...rights,
+      grants: [{ id: "g-bob", memberId: "bob", organizationId: "mri", role: "Contributor", delegable: false }],
+    };
+    expect(executeFlow(mriOnly, started, "bob", handToCt, at)).toMatchObject({ ok: false });
+  });
+});
+
+describe("Deeper hierarchies", () => {
+  test("a move rolls up through every ancestor, not just the parent", () => {
+    // Portfolio → Initiative → Story, with the Portfolio Board owned by Root.
+    const threeLevels: Flow = {
+      ...flow,
+      levelSchemes: [{ id: "scheme", organizationId: "root", levels: ["portfolio", "initiative", "story"] }],
+      boards: [
+        ...flow.boards,
+        {
+          id: "portfolio-board",
+          organizationId: "root",
+          levelId: "portfolio",
+          columns: [
+            { id: "p-funnel", state: "Not Started" },
+            { id: "p-active", state: "In Progress" },
+            { id: "p-done", state: "Done" },
+          ],
+        },
+      ],
+      workItems: [
+        { id: "imaging-strategy", boardId: "portfolio-board", columnId: "p-funnel", parentId: null, archived: false },
+        ...flow.workItems.map((w) => (w.id === "triage" ? { ...w, parentId: "imaging-strategy" } : w)),
+      ],
+    };
+    const after = run(threeLevels, { kind: "moveWorkItem", workItemId: "mri-1", columnId: "mri-doing" });
+    expect(stateOf(after, "imaging-strategy")).toBe("In Progress");
   });
 });
