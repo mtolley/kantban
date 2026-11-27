@@ -7,103 +7,174 @@ import type { Command, Snapshot } from "./snapshot.ts";
  * `execute` decides the same on the neighbourhood as on the whole Snapshot; the server's loaders must fetch exactly this.
  */
 export function neighbourhood(snapshot: Snapshot, command: Command): Snapshot {
-  const scope = new Scope(snapshot.flow);
+  const scope = new Scope(snapshot);
+  for (const step of planFor(command)) scope.apply(step);
+  return { rights: snapshot.rights, flow: scope.toFlow() };
+}
 
+/**
+ * One step of loading a neighbourhood. The domain interprets steps in memory; the server interprets
+ * the same steps against Postgres, so each step has exactly one meaning in both places.
+ */
+export type LoadStep =
+  /** A Work Item, if it exists, with its Board's configuration. */
+  | { op: "item"; workItemId: WorkItemId }
+  /** A Work Item's Board, with every Work Item on it (archived included). */
+  | { op: "wholeBoardOfItem"; workItemId: WorkItemId }
+  /** The Work Item, each ancestor, each of their children, and each of their Boards whole. */
+  | { op: "chainFrom"; workItemId: WorkItemId }
+  /** As chainFrom, starting at the Work Item's parent; the Work Item itself is loaded too. */
+  | { op: "chainAbove"; workItemId: WorkItemId }
+  | { op: "children"; workItemId: WorkItemId }
+  /** A Board's configuration, if it exists. */
+  | { op: "board"; boardId: BoardId }
+  | { op: "wholeBoard"; boardId: BoardId }
+  | { op: "boardOfColumn"; columnId: string }
+  | { op: "wholeBoardOfColumn"; columnId: string }
+  | { op: "dependency"; dependencyId: string }
+  /** What creating or removing a Dependency between these two Work Items reads. */
+  | { op: "dependencyEnds"; dependentId: WorkItemId; dependsOnId: WorkItemId }
+  /** As dependencyEnds, for an existing Dependency's two Work Items. */
+  | { op: "dependencyEndsOf"; dependencyId: string }
+  /** Every Board in an Organization's subtree whole, with each of their Work Items' parent and children. */
+  | { op: "subtreeWithLinks"; organizationId: string }
+  /** Every Work Item a Member owns. */
+  | { op: "ownedBy"; memberId: string };
+
+/** The steps that load what `command` can read. */
+export function planFor(command: Command): LoadStep[] {
   switch (command.kind) {
     case "grant":
     case "revoke":
     case "createOrganization":
-      break;
-    case "moveOrganization": {
-      // Every Board in the moved subtree, with its Work Items and their links out of it.
-      for (const board of snapshot.flow.boards) {
-        if (isWithin(snapshot.rights, board.organizationId, command.organizationId)) scope.wholeBoard(board.id);
-      }
-      for (const id of [...scope.workItems]) scope.linksOf(id);
-      break;
-    }
+      return [];
+    case "moveOrganization":
+      return [{ op: "subtreeWithLinks", organizationId: command.organizationId }];
     case "offboardMember":
-      for (const w of snapshot.flow.workItems) if (w.owners.includes(command.memberId)) scope.item(w.id);
-      break;
+      return [{ op: "ownedBy", memberId: command.memberId }];
 
     case "createBoard":
-      scope.board(command.boardId);
-      for (const c of command.columns) scope.boardOfColumn(c.id);
-      break;
+      return [{ op: "board", boardId: command.boardId }, ...command.columns.map((c): LoadStep => ({ op: "boardOfColumn", columnId: c.id }))];
     case "addColumn":
-      scope.wholeBoard(command.boardId);
-      scope.boardOfColumn(command.column.id);
-      break;
+      return [
+        { op: "wholeBoard", boardId: command.boardId },
+        { op: "boardOfColumn", columnId: command.column.id },
+      ];
     case "reorderColumns":
     case "setWipLimit":
-      scope.wholeBoard(command.boardId);
-      break;
+      return [{ op: "wholeBoard", boardId: command.boardId }];
     case "renameColumn":
     case "remapColumn":
     case "removeColumn":
-      scope.wholeBoardOfColumn(command.columnId);
-      break;
+      return [{ op: "wholeBoardOfColumn", columnId: command.columnId }];
 
     case "addWorkItem":
-      scope.item(command.workItemId);
-      scope.wholeBoardOfColumn(command.columnId);
-      if (command.parentId !== null) scope.chainFrom(command.parentId);
-      break;
+      return [
+        { op: "item", workItemId: command.workItemId },
+        { op: "wholeBoardOfColumn", columnId: command.columnId },
+        ...(command.parentId === null ? [] : [{ op: "chainFrom", workItemId: command.parentId } as const]),
+      ];
     case "moveWorkItem":
-      scope.wholeBoardOfItem(command.workItemId);
-      scope.wholeBoardOfColumn(command.columnId);
-      scope.chainAbove(command.workItemId);
-      // Its own children decide whether it is a parent, whose State cannot be set by hand.
-      scope.children(command.workItemId);
-      scope.itemIfExists(command.beforeWorkItemId);
-      break;
+      return [
+        { op: "wholeBoardOfItem", workItemId: command.workItemId },
+        { op: "wholeBoardOfColumn", columnId: command.columnId },
+        { op: "chainAbove", workItemId: command.workItemId },
+        // Its own children decide whether it is a parent, whose State cannot be set by hand.
+        { op: "children", workItemId: command.workItemId },
+        ...(command.beforeWorkItemId === undefined ? [] : [{ op: "item", workItemId: command.beforeWorkItemId } as const]),
+      ];
     case "reorderWorkItem":
-      scope.wholeBoardOfItem(command.workItemId);
-      scope.itemIfExists(command.beforeWorkItemId ?? undefined);
-      break;
+      return [
+        { op: "wholeBoardOfItem", workItemId: command.workItemId },
+        ...(command.beforeWorkItemId === null ? [] : [{ op: "item", workItemId: command.beforeWorkItemId } as const]),
+      ];
     case "reparentWorkItem":
-      scope.wholeBoardOfItem(command.workItemId);
-      scope.chainAbove(command.workItemId);
-      if (command.parentId !== null) scope.chainFrom(command.parentId);
-      break;
+      return [
+        { op: "wholeBoardOfItem", workItemId: command.workItemId },
+        { op: "chainAbove", workItemId: command.workItemId },
+        ...(command.parentId === null ? [] : [{ op: "chainFrom", workItemId: command.parentId } as const]),
+      ];
     case "archiveWorkItem":
-      scope.wholeBoardOfItem(command.workItemId);
-      scope.chainAbove(command.workItemId);
-      scope.children(command.workItemId);
-      break;
+      return [
+        { op: "wholeBoardOfItem", workItemId: command.workItemId },
+        { op: "chainAbove", workItemId: command.workItemId },
+        { op: "children", workItemId: command.workItemId },
+      ];
     case "moveWorkItemToBoard":
-      scope.wholeBoardOfItem(command.workItemId);
-      scope.wholeBoard(command.boardId);
-      scope.chainAbove(command.workItemId);
-      break;
+      return [
+        { op: "wholeBoardOfItem", workItemId: command.workItemId },
+        { op: "wholeBoard", boardId: command.boardId },
+        { op: "chainAbove", workItemId: command.workItemId },
+      ];
     case "editWorkItem":
     case "addOwner":
     case "removeOwner":
-      scope.item(command.workItemId);
-      break;
+      return [{ op: "item", workItemId: command.workItemId }];
 
     case "addDependency":
-      scope.dependency(command.dependencyId);
-      scope.dependencyEnds(command.dependentId, command.dependsOnId);
-      break;
-    case "removeDependency": {
-      const dependency = snapshot.flow.dependencies.find((d) => d.id === command.dependencyId);
-      scope.dependency(command.dependencyId);
-      if (dependency !== undefined) scope.dependencyEnds(dependency.dependentId, dependency.dependsOnId);
-      break;
-    }
+      return [
+        { op: "dependency", dependencyId: command.dependencyId },
+        { op: "dependencyEnds", dependentId: command.dependentId, dependsOnId: command.dependsOnId },
+      ];
+    case "removeDependency":
+      return [
+        { op: "dependency", dependencyId: command.dependencyId },
+        { op: "dependencyEndsOf", dependencyId: command.dependencyId },
+      ];
   }
-
-  return { rights: snapshot.rights, flow: scope.toFlow() };
 }
 
 /** Collects the identities a command needs, then cuts them out of the whole Flow. */
 class Scope {
-  readonly workItems = new Set<WorkItemId>();
+  private readonly workItems = new Set<WorkItemId>();
   private readonly boards = new Set<BoardId>();
   private readonly dependencies = new Set<string>();
+  private readonly flow: Flow;
 
-  constructor(private readonly flow: Flow) {}
+  constructor(private readonly snapshot: Snapshot) {
+    this.flow = snapshot.flow;
+  }
+
+  apply(step: LoadStep): void {
+    switch (step.op) {
+      case "item":
+        return this.item(step.workItemId);
+      case "wholeBoardOfItem":
+        return this.wholeBoardOfItem(step.workItemId);
+      case "chainFrom":
+        return this.chainFrom(step.workItemId);
+      case "chainAbove":
+        return this.chainAbove(step.workItemId);
+      case "children":
+        return this.children(step.workItemId);
+      case "board":
+        return this.board(step.boardId);
+      case "wholeBoard":
+        return this.wholeBoard(step.boardId);
+      case "boardOfColumn":
+        return this.boardOfColumn(step.columnId);
+      case "wholeBoardOfColumn":
+        return this.wholeBoardOfColumn(step.columnId);
+      case "dependency":
+        return this.dependency(step.dependencyId);
+      case "dependencyEnds":
+        return this.dependencyEnds(step.dependentId, step.dependsOnId);
+      case "dependencyEndsOf": {
+        const d = this.flow.dependencies.find((x) => x.id === step.dependencyId);
+        if (d !== undefined) this.dependencyEnds(d.dependentId, d.dependsOnId);
+        return;
+      }
+      case "subtreeWithLinks": {
+        const inSubtree = this.flow.boards.filter((b) => isWithin(this.snapshot.rights, b.organizationId, step.organizationId));
+        for (const b of inSubtree) this.wholeBoard(b.id);
+        for (const w of this.flow.workItems) if (inSubtree.some((b) => b.id === w.boardId)) this.linksOf(w.id);
+        return;
+      }
+      case "ownedBy":
+        for (const w of this.flow.workItems) if (w.owners.includes(step.memberId)) this.item(w.id);
+        return;
+    }
+  }
 
   /** A Work Item (if it exists) with its Board's configuration. */
   item(id: WorkItemId): void {
@@ -111,10 +182,6 @@ class Scope {
     if (w === undefined || this.workItems.has(id)) return;
     this.workItems.add(id);
     this.boards.add(w.boardId);
-  }
-
-  itemIfExists(id: WorkItemId | undefined): void {
-    if (id !== undefined) this.item(id);
   }
 
   board(id: BoardId): void {

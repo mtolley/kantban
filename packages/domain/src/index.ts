@@ -1,6 +1,6 @@
 export type { Rights, Role, Request, Decision, MemberId, OrganizationId } from "./rights.ts";
 export { SYSTEM, permits } from "./rights.ts";
-export type { Flow, FlowCommand, State } from "./flow.ts";
+export type { Board, Flow, FlowCommand, State } from "./flow.ts";
 export { columnOf, parentOf, stateOf, workItemsIn } from "./flow.ts";
 export type { Snapshot, Command, Outcome, HistoryEntry } from "./snapshot.ts";
 export { execute } from "./snapshot.ts";
@@ -8,4 +8,5 @@ export type { Visibility } from "./visibility.ts";
 export { visibilityOf } from "./visibility.ts";
 export type { WorkItemMetrics, BoardMetrics } from "./metrics.ts";
 export { boardMetrics, workItemMetrics } from "./metrics.ts";
-export { neighbourhood } from "./neighbourhood.ts";
+export { neighbourhood, planFor } from "./neighbourhood.ts";
+export type { LoadStep } from "./neighbourhood.ts";
