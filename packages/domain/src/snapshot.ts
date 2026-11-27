@@ -1,3 +1,4 @@
+import { conflict, forbidden, invalid, notFound, type Refusal } from "./refusal.ts";
 import { executeBoard, type BoardCommand, type BoardHistoryEntry, type BoardOutcome } from "./boards.ts";
 import { executeDependency, type DependencyCommand, type DependencyHistoryEntry, type DependencyOutcome } from "./dependencies.ts";
 import type { InstallHistoryEntry } from "./install.ts";
@@ -40,7 +41,7 @@ export type HistoryEntry =
   | DependencyHistoryEntry
   | InstallHistoryEntry;
 
-export type Outcome = { ok: true; snapshot: Snapshot; history: HistoryEntry[] } | { ok: false; reason: string };
+export type Outcome = { ok: true; snapshot: Snapshot; history: HistoryEntry[] } | Refusal;
 
 /** Applies one command, checking every rule that governs it, and returns the new Snapshot and its History. */
 export function execute(snapshot: Snapshot, actor: MemberId, command: Command, at: Date): Outcome {
@@ -95,7 +96,7 @@ function applyRights(snapshot: Snapshot, actor: MemberId, command: RightsCommand
   if (!result.ok) return result;
   if (command.kind === "moveOrganization") {
     const problem = strandedLinks(snapshot, result.rights, command.organizationId);
-    if (problem !== undefined) return { ok: false, reason: problem };
+    if (problem !== undefined) return invalid(problem);
   }
   return {
     ok: true,

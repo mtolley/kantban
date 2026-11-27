@@ -12,3 +12,4 @@ export { neighbourhood, planFor } from "./neighbourhood.ts";
 export type { LoadStep } from "./neighbourhood.ts";
 export { install } from "./install.ts";
 export { isValidUsername } from "./rights.ts";
+export type { Refusal, RefusalKind } from "./refusal.ts";

@@ -1,3 +1,4 @@
+import { conflict, forbidden, invalid, notFound, type Refusal } from "./refusal.ts";
 import {
   STATES,
   boardOfColumn,
@@ -41,10 +42,8 @@ export type BoardHistoryEntry = Stamp &
 
 export type BoardOutcome =
   | { ok: true; flow: Flow; history: (BoardHistoryEntry | FlowHistoryEntry)[] }
-  | { ok: false; reason: string };
+  | Refusal;
 
-type Refusal = Extract<BoardOutcome, { ok: false }>;
-const refuse = (reason: string): Refusal => ({ ok: false, reason });
 
 export function executeBoard(rights: Rights, flow: Flow, actor: MemberId, command: BoardCommand, at: Date): BoardOutcome {
   const stamp = { at, actor };
@@ -56,13 +55,13 @@ export function executeBoard(rights: Rights, flow: Flow, actor: MemberId, comman
       ? { board: flow.boards.find((b) => b.id === command.boardId), column: undefined }
       : locateColumn(flow, command.columnId);
   const { board } = target;
-  if (board === undefined) return refuse("No such Board or Column");
+  if (board === undefined) return notFound("No such Board or Column");
   const decision = permits(rights, actor, { kind: "manageBoards", organizationId: board.organizationId });
-  if (!decision.allowed) return refuse(decision.reason);
+  if (!decision.allowed) return { ok: false, reason: decision.reason, refusal: decision.refusal };
 
   switch (command.kind) {
     case "addColumn": {
-      if (boardOfColumn(flow, command.column.id) !== undefined) return refuse("A Column with this identity already exists");
+      if (boardOfColumn(flow, command.column.id) !== undefined) return conflict("A Column with this identity already exists");
       const columns = [...board.columns];
       columns.splice(Math.max(0, Math.min(command.position, columns.length)), 0, command.column);
       return changed(flow, { ...board, columns }, [
@@ -79,7 +78,7 @@ export function executeBoard(rights: Rights, flow: Flow, actor: MemberId, comman
       const current = board.columns.map((c) => c.id);
       const isPermutation =
         command.columnIds.length === current.length && current.every((id) => command.columnIds.includes(id));
-      if (!isPermutation) return refuse("A reorder must name every Column of the Board exactly once");
+      if (!isPermutation) return invalid("A reorder must name every Column of the Board exactly once");
       const byId = new Map(board.columns.map((c) => [c.id, c]));
       const columns = command.columnIds.map((id) => byId.get(id)!);
       return changed(flow, { ...board, columns }, [
@@ -89,11 +88,11 @@ export function executeBoard(rights: Rights, flow: Flow, actor: MemberId, comman
     case "remapColumn": {
       const column = target.column!;
       if (flow.workItems.some((w) => w.columnId === column.id && !w.archived)) {
-        return refuse("A Column's State can only be changed while it is empty");
+        return invalid("A Column's State can only be changed while it is empty");
       }
       const remapped = replaceColumn(board, { ...column, state: command.state });
       const missing = missingState(remapped.columns);
-      if (missing !== undefined) return refuse(`A Board needs at least one Column for ${missing}`);
+      if (missing !== undefined) return invalid(`A Board needs at least one Column for ${missing}`);
       return changed(flow, remapped, [
         { ...stamp, kind: "columnRemapped", boardId: board.id, columnId: column.id, from: column.state, to: command.state },
       ]);
@@ -102,10 +101,10 @@ export function executeBoard(rights: Rights, flow: Flow, actor: MemberId, comman
       const column = target.column!;
       const destination = board.columns.find((c) => c.id === command.destinationColumnId);
       if (destination === undefined || destination.id === column.id) {
-        return refuse("Choose another Column on this Board to receive the Work Items");
+        return invalid("Choose another Column on this Board to receive the Work Items");
       }
       // Same State only, so removing a Column never changes anyone's State or derived States above.
-      if (destination.state !== column.state) return refuse("Work Items can only be sent to a Column of the same State");
+      if (destination.state !== column.state) return invalid("Work Items can only be sent to a Column of the same State");
       // In their existing order, so they keep it at the bottom of the destination.
       const relocated = inOrder(flow, column.id).reduce((change, w) => {
           const moved = move(change.flow, w.id, destination.id, false, stamp);
@@ -119,10 +118,10 @@ export function executeBoard(rights: Rights, flow: Flow, actor: MemberId, comman
     case "setWipLimit": {
       const { columnId, limit } = command;
       if (limit !== null && !(Number.isInteger(limit) && limit >= 0)) {
-        return refuse("A WIP Limit must be a whole number of zero or more");
+        return invalid("A WIP Limit must be a whole number of zero or more");
       }
       if (columnId !== undefined && !board.columns.some((c) => c.id === columnId)) {
-        return refuse("No such Column on this Board");
+        return notFound("No such Column on this Board");
       }
       const updated: Board =
         columnId === undefined
@@ -143,19 +142,19 @@ function createBoard(
 ): BoardOutcome {
   const { boardId, name, organizationId, levelId, columns } = command;
   const decision = permits(rights, stamp.actor, { kind: "manageBoards", organizationId });
-  if (!decision.allowed) return refuse(decision.reason);
-  if (flow.boards.some((b) => b.id === boardId)) return refuse("A Board with this identity already exists");
+  if (!decision.allowed) return { ok: false, reason: decision.reason, refusal: decision.refusal };
+  if (flow.boards.some((b) => b.id === boardId)) return conflict("A Board with this identity already exists");
   if (
     columns.some((c) => boardOfColumn(flow, c.id) !== undefined) ||
     new Set(columns.map((c) => c.id)).size !== columns.length
   ) {
-    return refuse("A Column with this identity already exists");
+    return conflict("A Column with this identity already exists");
   }
   const missing = missingState(columns);
-  if (missing !== undefined) return refuse(`A Board needs at least one Column for ${missing}`);
+  if (missing !== undefined) return invalid(`A Board needs at least one Column for ${missing}`);
   const board: Board = { id: boardId, name, organizationId, levelId, columns };
   if (levelOf(rights, flow, board) === undefined) {
-    return refuse("That Level is not in the Level Scheme that applies to this Organization");
+    return invalid("That Level is not in the Level Scheme that applies to this Organization");
   }
   return {
     ok: true,

@@ -1,3 +1,4 @@
+import { conflict, forbidden, invalid, notFound, type Refusal } from "./refusal.ts";
 import { rankBetween } from "./rank.ts";
 import { permits, type MemberId, type OrganizationId, type Rights } from "./rights.ts";
 
@@ -102,7 +103,7 @@ export type FlowHistoryEntry =
       beforeWorkItemId: WorkItemId | null;
     };
 
-export type FlowOutcome = { ok: true; flow: Flow; history: FlowHistoryEntry[] } | { ok: false; reason: string };
+export type FlowOutcome = { ok: true; flow: Flow; history: FlowHistoryEntry[] } | Refusal;
 
 /** Who did it and when: stamped on every History entry a command produces. */
 export type Stamp = { actor: MemberId; at: Date };
@@ -143,22 +144,22 @@ function moveWorkItem(
   command: Extract<FlowCommand, { kind: "moveWorkItem" }>,
 ): FlowOutcome {
   const item = flow.workItems.find((w) => w.id === command.workItemId);
-  if (item === undefined) return { ok: false, reason: "No such Work Item" };
-  if (item.archived) return { ok: false, reason: "An Archived Work Item cannot be moved" };
+  if (item === undefined) return notFound("No such Work Item");
+  if (item.archived) return invalid("An Archived Work Item cannot be moved");
   const board = flow.boards.find((b) => b.id === item.boardId);
-  if (board === undefined) return { ok: false, reason: "No such Board" };
+  if (board === undefined) return notFound("No such Board");
   const target = board.columns.find((c) => c.id === command.columnId);
-  if (target === undefined) return { ok: false, reason: "That Column is not on this Work Item's Board" };
+  if (target === undefined) return invalid("That Column is not on this Work Item's Board");
   const decision = permits(rights, stamp.actor, { kind: "contribute", organizationId: board.organizationId });
-  if (!decision.allowed) return { ok: false, reason: decision.reason };
+  if (!decision.allowed) return { ok: false, reason: decision.reason, refusal: decision.refusal };
   if (derivedState(flow, item.id) !== undefined && target.state !== stateOf(flow, item.id)) {
-    return { ok: false, reason: "A Work Item with children takes its State from them and cannot be moved to another State" };
+    return invalid("A Work Item with children takes its State from them and cannot be moved to another State");
   }
 
   let rank: string | undefined;
   if (command.beforeWorkItemId !== undefined) {
     rank = rankAt(flow, command.columnId, command.beforeWorkItemId, item.id);
-    if (rank === undefined) return { ok: false, reason: "A Work Item can only be placed before another in the same Column" };
+    if (rank === undefined) return invalid("A Work Item can only be placed before another in the same Column");
   }
 
   const moved = move(flow, command.workItemId, command.columnId, false, stamp, rank);
@@ -174,17 +175,17 @@ function addWorkItem(
   command: Extract<FlowCommand, { kind: "addWorkItem" }>,
 ): FlowOutcome {
   if (flow.workItems.some((w) => w.id === command.workItemId)) {
-    return { ok: false, reason: "A Work Item with this identity already exists" };
+    return conflict("A Work Item with this identity already exists");
   }
-  if (command.title.trim() === "") return { ok: false, reason: "A Work Item needs a title" };
+  if (command.title.trim() === "") return invalid("A Work Item needs a title");
   const board = boardOfColumn(flow, command.columnId);
   const column = board?.columns.find((c) => c.id === command.columnId);
-  if (board === undefined || column === undefined) return { ok: false, reason: "No such Column" };
+  if (board === undefined || column === undefined) return notFound("No such Column");
   const decision = permits(rights, stamp.actor, { kind: "contribute", organizationId: board.organizationId });
-  if (!decision.allowed) return { ok: false, reason: decision.reason };
+  if (!decision.allowed) return { ok: false, reason: decision.reason, refusal: decision.refusal };
   if (command.parentId !== null) {
     const problem = parentProblem(rights, flow, stamp.actor, board, command.parentId);
-    if (problem !== undefined) return { ok: false, reason: problem };
+    if (problem !== undefined) return problem;
   }
 
   const added: Flow = {
@@ -223,12 +224,12 @@ function reparentWorkItem(
 ): FlowOutcome {
   const item = flow.workItems.find((w) => w.id === command.workItemId);
   const board = flow.boards.find((b) => b.id === item?.boardId);
-  if (item === undefined || board === undefined) return { ok: false, reason: "No such Work Item" };
+  if (item === undefined || board === undefined) return notFound("No such Work Item");
   const decision = permits(rights, stamp.actor, { kind: "contribute", organizationId: board.organizationId });
-  if (!decision.allowed) return { ok: false, reason: decision.reason };
+  if (!decision.allowed) return { ok: false, reason: decision.reason, refusal: decision.refusal };
   if (command.parentId !== null) {
     const problem = parentProblem(rights, flow, stamp.actor, board, command.parentId);
-    if (problem !== undefined) return { ok: false, reason: problem };
+    if (problem !== undefined) return problem;
   }
 
   const reparented: Flow = {
@@ -257,10 +258,10 @@ function archiveWorkItem(
 ): FlowOutcome {
   const item = flow.workItems.find((w) => w.id === command.workItemId);
   const board = flow.boards.find((b) => b.id === item?.boardId);
-  if (item === undefined || board === undefined) return { ok: false, reason: "No such Work Item" };
-  if (item.archived) return { ok: false, reason: "This Work Item is already Archived" };
+  if (item === undefined || board === undefined) return notFound("No such Work Item");
+  if (item.archived) return conflict("This Work Item is already Archived");
   const decision = permits(rights, stamp.actor, { kind: "contribute", organizationId: board.organizationId });
-  if (!decision.allowed) return { ok: false, reason: decision.reason };
+  if (!decision.allowed) return { ok: false, reason: decision.reason, refusal: decision.refusal };
 
   // Children are detached, not archived: their work still stands on its own Boards.
   const children = flow.workItems.filter((w) => w.parentId === item.id);
@@ -290,12 +291,12 @@ function reorderWorkItem(
 ): FlowOutcome {
   const item = flow.workItems.find((w) => w.id === command.workItemId);
   const board = flow.boards.find((b) => b.id === item?.boardId);
-  if (item === undefined || board === undefined) return { ok: false, reason: "No such Work Item" };
-  if (item.archived) return { ok: false, reason: "An Archived Work Item cannot be moved" };
+  if (item === undefined || board === undefined) return notFound("No such Work Item");
+  if (item.archived) return invalid("An Archived Work Item cannot be moved");
   const decision = permits(rights, stamp.actor, { kind: "contribute", organizationId: board.organizationId });
-  if (!decision.allowed) return { ok: false, reason: decision.reason };
+  if (!decision.allowed) return { ok: false, reason: decision.reason, refusal: decision.refusal };
   const rank = rankAt(flow, item.columnId, command.beforeWorkItemId, item.id);
-  if (rank === undefined) return { ok: false, reason: "A Work Item can only be placed before another in the same Column" };
+  if (rank === undefined) return invalid("A Work Item can only be placed before another in the same Column");
 
   return {
     ok: true,
@@ -320,13 +321,13 @@ function contributable(
   flow: Flow,
   actor: MemberId,
   workItemId: WorkItemId,
-): { item: WorkItem; board: Board } | { ok: false; reason: string } {
+): { item: WorkItem; board: Board } | Refusal {
   const item = flow.workItems.find((w) => w.id === workItemId);
   const board = flow.boards.find((b) => b.id === item?.boardId);
-  if (item === undefined || board === undefined) return { ok: false, reason: "No such Work Item" };
-  if (item.archived) return { ok: false, reason: "An Archived Work Item cannot be changed" };
+  if (item === undefined || board === undefined) return notFound("No such Work Item");
+  if (item.archived) return invalid("An Archived Work Item cannot be changed");
   const decision = permits(rights, actor, { kind: "contribute", organizationId: board.organizationId });
-  if (!decision.allowed) return { ok: false, reason: decision.reason };
+  if (!decision.allowed) return { ok: false, reason: decision.reason, refusal: decision.refusal };
   return { item, board };
 }
 
@@ -344,7 +345,7 @@ function editWorkItem(
   if ("ok" in found) return found;
   const { item } = found;
   const title = command.title?.trim();
-  if (title === "") return { ok: false, reason: "A Work Item needs a title" };
+  if (title === "") return invalid("A Work Item needs a title");
 
   const edited = { ...item, title: title ?? item.title, description: command.description ?? item.description };
   return {
@@ -374,15 +375,15 @@ function changeOwner(
   const isOwner = item.owners.includes(command.memberId);
 
   if (command.kind === "addOwner") {
-    if (!rights.grants.some((g) => g.memberId === command.memberId)) return { ok: false, reason: "Only a Member can be an Owner" };
-    if (isOwner) return { ok: false, reason: "Already an Owner of this Work Item" };
+    if (!rights.grants.some((g) => g.memberId === command.memberId)) return invalid("Only a Member can be an Owner");
+    if (isOwner) return conflict("Already an Owner of this Work Item");
     return {
       ok: true,
       flow: replaceWorkItem(flow, { ...item, owners: [...item.owners, command.memberId] }),
       history: [{ ...stamp, kind: "ownerAdded", workItemId: item.id, memberId: command.memberId }],
     };
   }
-  if (!isOwner) return { ok: false, reason: "Not an Owner of this Work Item" };
+  if (!isOwner) return conflict("Not an Owner of this Work Item");
   return {
     ok: true,
     flow: replaceWorkItem(flow, { ...item, owners: item.owners.filter((m) => m !== command.memberId) }),
@@ -398,22 +399,22 @@ function moveWorkItemToBoard(
 ): FlowOutcome {
   const item = flow.workItems.find((w) => w.id === command.workItemId);
   const from = flow.boards.find((b) => b.id === item?.boardId);
-  if (item === undefined || from === undefined) return { ok: false, reason: "No such Work Item" };
-  if (item.archived) return { ok: false, reason: "An Archived Work Item cannot be moved" };
+  if (item === undefined || from === undefined) return notFound("No such Work Item");
+  if (item.archived) return invalid("An Archived Work Item cannot be moved");
   const to = flow.boards.find((b) => b.id === command.boardId);
-  if (to === undefined) return { ok: false, reason: "No such Board" };
+  if (to === undefined) return notFound("No such Board");
   for (const organizationId of [from.organizationId, to.organizationId]) {
     const decision = permits(rights, stamp.actor, { kind: "contribute", organizationId });
-    if (!decision.allowed) return { ok: false, reason: decision.reason };
+    if (!decision.allowed) return { ok: false, reason: decision.reason, refusal: decision.refusal };
   }
   const fromLevel = levelOf(rights, flow, from);
   const toLevel = levelOf(rights, flow, to);
   if (fromLevel === undefined || toLevel === undefined || fromLevel.schemeId !== toLevel.schemeId || fromLevel.index !== toLevel.index) {
-    return { ok: false, reason: "A Work Item can only move to a Board at the same Level" };
+    return invalid("A Work Item can only move to a Board at the same Level");
   }
   const state = stateOf(flow, item.id);
   const column = to.columns.find((c) => c.state === state);
-  if (column === undefined) return { ok: false, reason: `That Board has no Column for ${state}` };
+  if (column === undefined) return invalid(`That Board has no Column for ${state}`);
 
   const moved = move(flow, item.id, column.id, false, stamp);
   return { ok: true, flow: moved.flow, history: moved.history };
@@ -433,19 +434,19 @@ function parentProblem(
   actor: MemberId,
   childBoard: Board,
   parentId: WorkItemId,
-): string | undefined {
+): Refusal | undefined {
   const parent = flow.workItems.find((w) => w.id === parentId);
   const parentBoard = flow.boards.find((b) => b.id === parent?.boardId);
-  if (parent === undefined || parentBoard === undefined) return "No such parent Work Item";
-  if (parent.archived) return "An Archived Work Item cannot be a parent";
+  if (parent === undefined || parentBoard === undefined) return notFound("No such parent Work Item");
+  if (parent.archived) return invalid("An Archived Work Item cannot be a parent");
   // You can only attach work to something you can already see.
   const canSee = permits(rights, actor, { kind: "view", organizationId: parentBoard.organizationId });
-  if (!canSee.allowed) return canSee.reason;
+  if (!canSee.allowed) return { ok: false, reason: canSee.reason, refusal: canSee.refusal };
   const child = levelOf(rights, flow, childBoard);
   const above = levelOf(rights, flow, parentBoard);
-  if (child === undefined || above === undefined) return "No Level Scheme applies to this Board";
-  if (child.schemeId !== above.schemeId) return "A parent must use the same Level Scheme";
-  if (above.index !== child.index - 1) return "A parent must be at the Level directly above";
+  if (child === undefined || above === undefined) return invalid("No Level Scheme applies to this Board");
+  if (child.schemeId !== above.schemeId) return invalid("A parent must use the same Level Scheme");
+  if (above.index !== child.index - 1) return invalid("A parent must be at the Level directly above");
   return undefined;
 }
 
@@ -515,7 +516,6 @@ export function columnOf(flow: Flow, workItemId: WorkItemId): ColumnId | undefin
 }
 
 export type Change = { flow: Flow; history: FlowHistoryEntry[] };
-type Refusal = Extract<FlowOutcome, { ok: false }>;
 const refused = (result: Change | Refusal): result is Refusal => "ok" in result;
 
 /** Puts a Work Item in a Column (on whichever Board holds it), recording the move. */
@@ -585,7 +585,7 @@ function reDerive(flow: Flow, workItemId: WorkItemId, stamp: Stamp): Change | Re
     if (derived !== undefined && derived !== stateOf(current.flow, parentId)) {
       const column = firstColumnFor(current.flow, parentId, derived);
       if (column === undefined) {
-        return { ok: false, reason: `The Board of Work Item ${parentId} has no Column for ${derived}` };
+        return invalid(`The Board of Work Item ${parentId} has no Column for ${derived}`);
       }
       const moved = move(current.flow, parentId, column, true, stamp);
       current = { flow: moved.flow, history: [...current.history, ...moved.history] };
