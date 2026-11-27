@@ -1,4 +1,4 @@
-import type { Command, Role } from "@kantban/domain";
+import type { Command, RefusalKind, Role } from "@kantban/domain";
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from "fastify";
 import { sql } from "kysely";
 import { runCommand, type Alongside } from "./commands/run-command.ts";
@@ -8,6 +8,9 @@ import { hashPassword, verifyPassword } from "./passwords.ts";
 import type { Transaction } from "kysely";
 import type { Database } from "./db/schema.ts";
 import { authenticate, issueSession, revokeToken, supersedeCredentials } from "./tokens.ts";
+
+/** How each kind of domain refusal is answered over HTTP. */
+const STATUS: Record<RefusalKind, number> = { forbidden: 403, notFound: 404, conflict: 409, invalid: 422 };
 
 const LOCKOUT_FAILURES = 3;
 const LOCKOUT = 30 * 60 * 1000;
@@ -54,7 +57,7 @@ export function buildApp({
     alongside?: Alongside,
   ): Promise<boolean> => {
     const result = await runCommand(db, actor, c, { at: now(), ...(alongside === undefined ? {} : { alongside }) });
-    if (!result.ok) void reply.code(403).send({ error: result.reason });
+    if (!result.ok) void reply.code(STATUS[result.refusal]).send({ error: result.reason, refusal: result.refusal });
     return result.ok;
   };
 

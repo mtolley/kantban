@@ -1,4 +1,4 @@
-import { execute, type Command, type HistoryEntry, type MemberId } from "@kantban/domain";
+import { execute, type Command, type HistoryEntry, type MemberId, type Refusal } from "@kantban/domain";
 import type { Transaction } from "kysely";
 import type { Db } from "../db/connect.ts";
 import type { Database } from "../db/schema.ts";
@@ -9,7 +9,7 @@ import { serializable } from "../db/transactions.ts";
 /** Server-only work done in a command's transaction once the domain has accepted it. */
 export type Alongside = (tx: Transaction<Database>) => Promise<void>;
 
-export type CommandResult = { ok: true; history: HistoryEntry[] } | { ok: false; reason: string };
+export type CommandResult = { ok: true; history: HistoryEntry[] } | Refusal;
 
 /**
  * Runs one command: load its neighbourhood (ADR 0007), let the domain decide, and write what changed with its
@@ -32,7 +32,7 @@ export async function runCommand(
     if (idempotencyKey !== undefined) {
       const seen = await tx.selectFrom("idempotency_keys").selectAll().where("key", "=", idempotencyKey).executeTakeFirst();
       if (seen !== undefined) {
-        if (seen.actor !== actor) return { ok: false, reason: "That idempotency key belongs to someone else" };
+        if (seen.actor !== actor) return { ok: false, reason: "That idempotency key belongs to someone else", refusal: "conflict" };
         return revive(seen.outcome as CommandResult);
       }
     }

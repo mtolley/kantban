@@ -302,3 +302,20 @@ describe("Review fixes", () => {
     expect([(await viaProxy(admin.password, "203.0.113.1")).statusCode, (await viaProxy(admin.password, "203.0.113.2")).statusCode]).toEqual([429, 201]);
   });
 });
+
+describe("Refusals become the right HTTP status", () => {
+  test("a taken username is a conflict, and creating where you may not is forbidden", async () => {
+    const { app } = await installed();
+    const token = await tokenOf(app, "admin", admin.password);
+    await createAccount(app, token, "ed", "ed's password");
+    const edToken = await tokenOf(app, "ed", "ed's password");
+    expect([(await createAccount(app, token, "ED", "x")).statusCode, (await createAccount(app, edToken, "fay", "x")).statusCode]).toEqual([409, 403]);
+  });
+
+  test("resetting an account that does not exist is not found", async () => {
+    const { app } = await installed();
+    const token = await tokenOf(app, "admin", admin.password);
+    const reset = await app.inject({ method: "POST", url: "/v1/members/nobody/password-reset", headers: as(token), payload: { password: "x" } });
+    expect([reset.statusCode, reset.json()]).toEqual([404, { error: "That Member has no Local Account", refusal: "notFound" }]);
+  });
+});
