@@ -1,6 +1,11 @@
 import { describe, expect, test } from "vitest";
 import { execute, permits, type Command, type Rights, type Role } from "./index.ts";
 
+const noWork = { levelSchemes: [], boards: [], workItems: [] };
+const at = new Date("2026-12-01T09:00:00Z");
+/** Executes a command against these Rights, with no Work Items involved. */
+const executeAs = (rights: Rights, actor: string, command: Command) => execute({ rights, flow: noWork }, actor, command, at);
+
 // Root
 // ├── Medical
 // │   ├── MRI
@@ -139,9 +144,9 @@ describe("No escalation", () => {
 /** Runs commands in order, failing the test if any is refused. */
 function run(rights: Rights, ...steps: [actor: string, command: Command][]): Rights {
   return steps.reduce((current, [actor, command]) => {
-    const result = execute(current, actor, command);
+    const result = executeAs(current, actor, command);
     if (!result.ok) throw new Error(`${actor} was refused ${command.kind}: ${result.reason}`);
-    return result.rights;
+    return result.snapshot.rights;
   }, rights);
 }
 
@@ -181,7 +186,7 @@ describe("Creating Organizations", () => {
   });
 
   test("a Board Manager cannot create sub-Organizations", () => {
-    expect(execute(start, "bob", createRadiology)).toMatchObject({ ok: false });
+    expect(executeAs(start, "bob", createRadiology)).toMatchObject({ ok: false });
   });
 });
 
@@ -207,7 +212,7 @@ describe("Moving Organizations", () => {
   });
 
   test("an Organization Administrator over only the old parent cannot move it", () => {
-    expect(execute(start, "alice", moveMriToDiagnostics)).toMatchObject({ ok: false });
+    expect(executeAs(start, "alice", moveMriToDiagnostics)).toMatchObject({ ok: false });
   });
 
   test("an Organization Administrator over both old and new parent can move it", () => {
@@ -215,15 +220,15 @@ describe("Moving Organizations", () => {
       ...start,
       grants: [{ id: "g-olga", memberId: "olga", organizationId: "root", role: "Organization Administrator", delegable: false }],
     };
-    expect(execute(withOlga, "olga", moveMriToDiagnostics)).toMatchObject({ ok: true });
+    expect(executeAs(withOlga, "olga", moveMriToDiagnostics)).toMatchObject({ ok: true });
   });
 
   test("not even a System Administrator can move an Organization beneath its own descendant", () => {
-    expect(execute(start, "sam", { kind: "moveOrganization", organizationId: "medical", newParentId: "mri" })).toMatchObject({ ok: false });
+    expect(executeAs(start, "sam", { kind: "moveOrganization", organizationId: "medical", newParentId: "mri" })).toMatchObject({ ok: false });
   });
 
   test("not even a System Administrator can move the Root Organization", () => {
-    expect(execute(start, "sam", { kind: "moveOrganization", organizationId: "root", newParentId: "medical" })).toMatchObject({ ok: false });
+    expect(executeAs(start, "sam", { kind: "moveOrganization", organizationId: "root", newParentId: "medical" })).toMatchObject({ ok: false });
   });
 });
 
@@ -280,25 +285,25 @@ describe("Integrity", () => {
 
   test("a Grant cannot be made on an Organization that does not exist", () => {
     expect(
-      execute(rights, "sam", { kind: "grant", grantId: "g2", memberId: "bob", organizationId: "nowhere", role: "Viewer", delegable: false }),
+      executeAs(rights, "sam", { kind: "grant", grantId: "g2", memberId: "bob", organizationId: "nowhere", role: "Viewer", delegable: false }),
     ).toMatchObject({ ok: false });
   });
 
   test("a Grant cannot reuse an existing Grant's identity", () => {
     expect(
-      execute(rights, "sam", { kind: "grant", grantId: "g1", memberId: "carol", organizationId: "ct", role: "Viewer", delegable: false }),
+      executeAs(rights, "sam", { kind: "grant", grantId: "g1", memberId: "carol", organizationId: "ct", role: "Viewer", delegable: false }),
     ).toMatchObject({ ok: false });
   });
 
   test("an Organization cannot reuse an existing Organization's identity", () => {
-    expect(execute(rights, "sam", { kind: "createOrganization", organizationId: "ct", parentId: "finance" })).toMatchObject({ ok: false });
+    expect(executeAs(rights, "sam", { kind: "createOrganization", organizationId: "ct", parentId: "finance" })).toMatchObject({ ok: false });
   });
 
   test("an Organization cannot be created under a parent that does not exist", () => {
-    expect(execute(rights, "sam", { kind: "createOrganization", organizationId: "new", parentId: "nowhere" })).toMatchObject({ ok: false });
+    expect(executeAs(rights, "sam", { kind: "createOrganization", organizationId: "new", parentId: "nowhere" })).toMatchObject({ ok: false });
   });
 
   test("an Organization cannot be moved under a parent that does not exist", () => {
-    expect(execute(rights, "sam", { kind: "moveOrganization", organizationId: "mri", newParentId: "nowhere" })).toMatchObject({ ok: false });
+    expect(executeAs(rights, "sam", { kind: "moveOrganization", organizationId: "mri", newParentId: "nowhere" })).toMatchObject({ ok: false });
   });
 });

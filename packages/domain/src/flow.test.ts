@@ -1,5 +1,9 @@
 import { describe, expect, test } from "vitest";
-import { columnOf, executeFlow, parentOf, stateOf, type Flow, type FlowCommand, type Rights } from "./index.ts";
+import { columnOf, execute, parentOf, stateOf, type Command, type Flow, type FlowCommand, type Rights } from "./index.ts";
+
+/** Executes a command against these Rights and this Flow. */
+const executeWith = (rights: Rights, flow: Flow, actor: string, command: Command, when: Date) =>
+  execute({ rights, flow }, actor, command, when);
 
 // Root (Level Scheme: Initiative → Story)
 // ├── Imaging  — Programme Board (Initiatives)
@@ -63,9 +67,9 @@ const at = new Date("2026-12-01T09:00:00Z");
 /** Runs commands as Alice in order, failing the test if any is refused. */
 function run(start: Flow, ...commands: FlowCommand[]): Flow {
   return commands.reduce((current, command) => {
-    const result = executeFlow(rights, current, "alice", command, at);
+    const result = executeWith(rights, current, "alice", command, at);
     if (!result.ok) throw new Error(`Refused ${command.kind}: ${result.reason}`);
-    return result.flow;
+    return result.snapshot.flow;
   }, start);
 }
 
@@ -100,7 +104,7 @@ describe("Derived State", () => {
 
 describe("History", () => {
   test("a move records the moved Work Item and every ancestor whose derived State changed", () => {
-    const result = executeFlow(rights, flow, "alice", { kind: "moveWorkItem", workItemId: "mri-1", columnId: "mri-doing" }, at);
+    const result = executeWith(rights, flow, "alice", { kind: "moveWorkItem", workItemId: "mri-1", columnId: "mri-doing" }, at);
     expect(result).toMatchObject({
       ok: true,
       history: [
@@ -118,7 +122,7 @@ describe("History", () => {
 
   test("an ancestor whose derived State does not change gets no History entry", () => {
     const started = run(flow, { kind: "moveWorkItem", workItemId: "mri-1", columnId: "mri-doing" });
-    const result = executeFlow(rights, started, "alice", { kind: "moveWorkItem", workItemId: "ct-1", columnId: "ct-doing" }, at);
+    const result = executeWith(rights, started, "alice", { kind: "moveWorkItem", workItemId: "ct-1", columnId: "ct-doing" }, at);
     expect(result).toMatchObject({ ok: true, history: [{ workItemId: "ct-1" }] });
     expect(result.ok && result.history).toHaveLength(1);
   });
@@ -134,13 +138,13 @@ describe("Moving rules", () => {
 
   test("a parent cannot be dragged into a Column of a different State", () => {
     expect(
-      executeFlow(rights, started, "alice", { kind: "moveWorkItem", workItemId: "triage", columnId: "shipped" }, at),
+      executeWith(rights, started, "alice", { kind: "moveWorkItem", workItemId: "triage", columnId: "shipped" }, at),
     ).toMatchObject({ ok: false });
   });
 
   test("a Work Item cannot be moved into a Column of another Board", () => {
     expect(
-      executeFlow(rights, flow, "alice", { kind: "moveWorkItem", workItemId: "mri-1", columnId: "ct-doing" }, at),
+      executeWith(rights, flow, "alice", { kind: "moveWorkItem", workItemId: "mri-1", columnId: "ct-doing" }, at),
     ).toMatchObject({ ok: false });
   });
 
@@ -150,7 +154,7 @@ describe("Moving rules", () => {
       grants: [{ id: "g-vic", memberId: "vic", organizationId: "root", role: "Viewer", delegable: false }],
     };
     expect(
-      executeFlow(viewerOnly, flow, "vic", { kind: "moveWorkItem", workItemId: "mri-1", columnId: "mri-doing" }, at),
+      executeWith(viewerOnly, flow, "vic", { kind: "moveWorkItem", workItemId: "mri-1", columnId: "mri-doing" }, at),
     ).toMatchObject({ ok: false });
   });
 });
@@ -168,7 +172,7 @@ describe("Adding Work Items", () => {
   });
 
   test("adding a child records the addition and the parent's Reopen", () => {
-    expect(executeFlow(rights, finished, "alice", addMri2, at)).toMatchObject({
+    expect(executeWith(rights, finished, "alice", addMri2, at)).toMatchObject({
       ok: true,
       history: [
         { kind: "workItemAdded", workItemId: "mri-2", to: { columnId: "mri-todo", state: "Not Started" } },
@@ -179,7 +183,7 @@ describe("Adding Work Items", () => {
 
   test("a parent must be at the Level directly above", () => {
     expect(
-      executeFlow(rights, flow, "alice", { kind: "addWorkItem", workItemId: "x", columnId: "mri-todo", parentId: "mri-1" }, at),
+      executeWith(rights, flow, "alice", { kind: "addWorkItem", workItemId: "x", columnId: "mri-todo", parentId: "mri-1" }, at),
     ).toMatchObject({ ok: false, reason: expect.stringMatching(/Level directly above/) });
   });
 
@@ -195,7 +199,7 @@ describe("Adding Work Items", () => {
     };
     const withItOrganization: Rights = { ...rights, organizations: [...rights.organizations, { id: "it", parentId: "root" }] };
     expect(
-      executeFlow(withItOrganization, withHospitalIt, "alice", { kind: "addWorkItem", workItemId: "x", columnId: "it-todo", parentId: "triage" }, at),
+      executeWith(withItOrganization, withHospitalIt, "alice", { kind: "addWorkItem", workItemId: "x", columnId: "it-todo", parentId: "triage" }, at),
     ).toMatchObject({ ok: false, reason: expect.stringMatching(/same Level Scheme/) });
   });
 });
@@ -223,7 +227,7 @@ describe("Re-parenting Work Items", () => {
   });
 
   test("re-parenting is recorded in History along with both parents' derived moves", () => {
-    expect(executeFlow(rights, start, "alice", moveToReporting, at)).toMatchObject({
+    expect(executeWith(rights, start, "alice", moveToReporting, at)).toMatchObject({
       ok: true,
       history: [
         { kind: "workItemReparented", workItemId: "mri-1", from: "triage", to: "reporting" },
@@ -235,7 +239,7 @@ describe("Re-parenting Work Items", () => {
 
   test("a new parent must be at the Level directly above", () => {
     expect(
-      executeFlow(rights, start, "alice", { kind: "reparentWorkItem", workItemId: "mri-1", parentId: "ct-1" }, at),
+      executeWith(rights, start, "alice", { kind: "reparentWorkItem", workItemId: "mri-1", parentId: "ct-1" }, at),
     ).toMatchObject({ ok: false, reason: expect.stringMatching(/Level directly above/) });
   });
 });
@@ -250,7 +254,7 @@ describe("Archiving Work Items", () => {
 
   test("a parent whose children are all Archived can be moved by hand again", () => {
     const allArchived = run(flow, archive("mri-1"), archive("ct-1"));
-    expect(executeFlow(rights, allArchived, "alice", { kind: "moveWorkItem", workItemId: "triage", columnId: "shipped" }, at)).toMatchObject({ ok: true });
+    expect(executeWith(rights, allArchived, "alice", { kind: "moveWorkItem", workItemId: "triage", columnId: "shipped" }, at)).toMatchObject({ ok: true });
   });
 
   test("archiving a parent detaches its children rather than archiving them", () => {
@@ -259,18 +263,18 @@ describe("Archiving Work Items", () => {
 
   test("an Archived Work Item cannot be moved", () => {
     expect(
-      executeFlow(rights, run(flow, archive("mri-1")), "alice", { kind: "moveWorkItem", workItemId: "mri-1", columnId: "mri-doing" }, at),
+      executeWith(rights, run(flow, archive("mri-1")), "alice", { kind: "moveWorkItem", workItemId: "mri-1", columnId: "mri-doing" }, at),
     ).toMatchObject({ ok: false });
   });
 
   test("an Archived Work Item cannot become a parent", () => {
     expect(
-      executeFlow(rights, run(flow, archive("triage")), "alice", { kind: "reparentWorkItem", workItemId: "mri-1", parentId: "triage" }, at),
+      executeWith(rights, run(flow, archive("triage")), "alice", { kind: "reparentWorkItem", workItemId: "mri-1", parentId: "triage" }, at),
     ).toMatchObject({ ok: false, reason: expect.stringMatching(/Archived/) });
   });
 
   test("archiving is recorded in History", () => {
-    expect(executeFlow(rights, mriDone, "alice", archive("ct-1"), at)).toMatchObject({
+    expect(executeWith(rights, mriDone, "alice", archive("ct-1"), at)).toMatchObject({
       ok: true,
       history: [
         { kind: "workItemArchived", workItemId: "ct-1" },
@@ -289,7 +293,7 @@ describe("Moving Work Items between Boards", () => {
   });
 
   test("the hand-over is recorded as a move, so Cycle Time carries across", () => {
-    expect(executeFlow(rights, started, "alice", handToCt, at)).toMatchObject({
+    expect(executeWith(rights, started, "alice", handToCt, at)).toMatchObject({
       ok: true,
       history: [
         { kind: "workItemMoved", workItemId: "mri-1", derived: false, from: { columnId: "mri-doing" }, to: { columnId: "ct-doing", state: "In Progress" } },
@@ -299,7 +303,7 @@ describe("Moving Work Items between Boards", () => {
 
   test("a Work Item cannot be moved to a Board at a different Level", () => {
     expect(
-      executeFlow(rights, started, "alice", { kind: "moveWorkItemToBoard", workItemId: "mri-1", boardId: "programme" }, at),
+      executeWith(rights, started, "alice", { kind: "moveWorkItemToBoard", workItemId: "mri-1", boardId: "programme" }, at),
     ).toMatchObject({ ok: false, reason: expect.stringMatching(/Level/) });
   });
 
@@ -308,7 +312,7 @@ describe("Moving Work Items between Boards", () => {
       ...rights,
       grants: [{ id: "g-bob", memberId: "bob", organizationId: "mri", role: "Contributor", delegable: false }],
     };
-    expect(executeFlow(mriOnly, started, "bob", handToCt, at)).toMatchObject({ ok: false });
+    expect(executeWith(mriOnly, started, "bob", handToCt, at)).toMatchObject({ ok: false });
   });
 });
 
@@ -349,18 +353,18 @@ describe("Linking across Organizations", () => {
   const addUnderTriage = { kind: "addWorkItem", workItemId: "mri-2", columnId: "mri-todo", parentId: "triage" } as const;
 
   test("giving a Work Item a parent requires at least Viewer on the parent's Organization", () => {
-    expect(executeFlow(mriContributor(), flow, "bob", addUnderTriage, at)).toMatchObject({ ok: false });
+    expect(executeWith(mriContributor(), flow, "bob", addUnderTriage, at)).toMatchObject({ ok: false });
   });
 
   test("a Contributor who can see the parent's Organization can link to it", () => {
     const canSeeImaging = mriContributor([{ id: "g-bob-view", memberId: "bob", organizationId: "imaging", role: "Viewer", delegable: false }]);
-    expect(executeFlow(canSeeImaging, flow, "bob", addUnderTriage, at)).toMatchObject({ ok: true });
+    expect(executeWith(canSeeImaging, flow, "bob", addUnderTriage, at)).toMatchObject({ ok: true });
   });
 
   test("re-parenting also requires at least Viewer on the new parent's Organization", () => {
     const detached = run(flow, { kind: "reparentWorkItem", workItemId: "mri-1", parentId: null });
     expect(
-      executeFlow(mriContributor(), detached, "bob", { kind: "reparentWorkItem", workItemId: "mri-1", parentId: "triage" }, at),
+      executeWith(mriContributor(), detached, "bob", { kind: "reparentWorkItem", workItemId: "mri-1", parentId: "triage" }, at),
     ).toMatchObject({ ok: false });
   });
 });
@@ -374,7 +378,38 @@ describe("Boards missing a Column for a State", () => {
     };
     const mriDone = run(noDoneColumn, { kind: "moveWorkItem", workItemId: "mri-1", columnId: "mri-done" });
     expect(
-      executeFlow(rights, mriDone, "alice", { kind: "moveWorkItem", workItemId: "ct-1", columnId: "ct-done" }, at),
+      executeWith(rights, mriDone, "alice", { kind: "moveWorkItem", workItemId: "ct-1", columnId: "ct-done" }, at),
     ).toMatchObject({ ok: false, reason: expect.stringMatching(/no Column for Done/) });
+  });
+});
+
+describe("Moving Organizations with linked Work Items", () => {
+  // Hospital IT defines its own Level Scheme; Imaging inherits Root's.
+  const withHospitalIt: Rights = {
+    ...rights,
+    organizations: [...rights.organizations, { id: "hospital-it", parentId: "root" }],
+    systemAdministrators: ["sam"],
+  };
+  const flowWithItScheme: Flow = {
+    ...flow,
+    levelSchemes: [...flow.levelSchemes, { id: "it-scheme", organizationId: "hospital-it", levels: ["initiative", "story"] }],
+  };
+  const moveMriTo = (newParentId: string) => ({ kind: "moveOrganization", organizationId: "mri", newParentId }) as const;
+
+  test("a move that would change the Level Scheme of Work Items linked outside the moved Organization is refused", () => {
+    expect(executeWith(withHospitalIt, flowWithItScheme, "sam", moveMriTo("hospital-it"), at)).toMatchObject({
+      ok: false,
+      reason: expect.stringMatching(/Level Scheme/),
+    });
+  });
+
+  test("a move that keeps the same Level Scheme is allowed even with links outside", () => {
+    expect(executeWith(withHospitalIt, flowWithItScheme, "sam", moveMriTo("imaging"), at)).toMatchObject({ ok: true });
+  });
+
+  test("a move that changes the Level Scheme is allowed once nothing links outside", () => {
+    const detached = execute({ rights: withHospitalIt, flow: flowWithItScheme }, "sam", { kind: "reparentWorkItem", workItemId: "mri-1", parentId: null }, at);
+    if (!detached.ok) throw new Error(detached.reason);
+    expect(execute(detached.snapshot, "sam", moveMriTo("hospital-it"), at)).toMatchObject({ ok: true });
   });
 });

@@ -25,13 +25,13 @@ export type Request =
   | { kind: "moveOrganization"; organizationId: OrganizationId; newParentId: OrganizationId }
   | { kind: "resetLocalAccount"; memberId: MemberId };
 
-export type Command =
+export type RightsCommand =
   | (Extract<Request, { kind: "grant" }> & { grantId: GrantId })
   | Extract<Request, { kind: "revoke" }>
   | (Extract<Request, { kind: "createOrganization" }> & { organizationId: OrganizationId })
   | Extract<Request, { kind: "moveOrganization" }>;
 
-export type Outcome = { ok: true; rights: Rights } | { ok: false; reason: string };
+export type RightsOutcome = { ok: true; rights: Rights } | { ok: false; reason: string };
 
 export type Decision = { allowed: true } | { allowed: false; reason: string };
 
@@ -131,7 +131,7 @@ function atLeast(role: Role, required: Role): boolean {
 }
 
 /** True when `organizationId` is `scopeId` or one of its descendants. */
-function isWithin(rights: Rights, organizationId: OrganizationId, scopeId: OrganizationId): boolean {
+export function isWithin(rights: Rights, organizationId: OrganizationId, scopeId: OrganizationId): boolean {
   let current: OrganizationId | null = organizationId;
   while (current !== null) {
     if (current === scopeId) return true;
@@ -141,7 +141,7 @@ function isWithin(rights: Rights, organizationId: OrganizationId, scopeId: Organ
 }
 
 /** Why a command would corrupt the Rights, whoever issues it; undefined if it would not. */
-function integrityViolation(rights: Rights, command: Command): string | undefined {
+function integrityViolation(rights: Rights, command: RightsCommand): string | undefined {
   const organizationExists = (id: OrganizationId) => rights.organizations.some((o) => o.id === id);
   switch (command.kind) {
     case "grant":
@@ -161,7 +161,7 @@ function integrityViolation(rights: Rights, command: Command): string | undefine
   }
 }
 
-export function execute(rights: Rights, actor: MemberId, command: Command): Outcome {
+export function executeRights(rights: Rights, actor: MemberId, command: RightsCommand): RightsOutcome {
   const violation = integrityViolation(rights, command);
   if (violation !== undefined) return { ok: false, reason: violation };
   const decision = permits(rights, actor, command);

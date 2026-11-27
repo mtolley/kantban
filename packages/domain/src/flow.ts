@@ -265,7 +265,7 @@ function parentProblem(
 }
 
 /** A Board's Level Scheme (the nearest one defined at or above its Organization) and its Level's position in it. */
-function levelOf(rights: Rights, flow: Flow, board: Board): { schemeId: string; index: number } | undefined {
+export function levelOf(rights: Rights, flow: Flow, board: Board): { schemeId: string; index: number } | undefined {
   let organizationId: OrganizationId | null = board.organizationId;
   while (organizationId !== null) {
     const scheme = flow.levelSchemes.find((s) => s.organizationId === organizationId);
