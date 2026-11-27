@@ -19,7 +19,8 @@ The primary user is the portfolio manager, looking at flow across many teams in 
 
 ## Work and flow
 
-- Levels come from the Level Scheme of the nearest ancestor Organization that defines one, and descendants cannot change them.
+- Every Organization has a name, which an Organization Administrator over it can change; names need not be unique. The Root Organization is named when kantban is installed.
+- Levels come from the Level Scheme of the nearest ancestor Organization that defines one, and descendants cannot change them. Defining a Level Scheme takes Organization Administrator, and is refused where an Organization above or below already defines one. Each Level has a stable identity and a display name that can be changed at any time.
 - A Work Item's parent must be at the next Level up in the same Level Scheme, and may be in any Organization.
 - Derived State of a Work Item with children: Done if all children are Done; In Progress if any child is In Progress or Done; otherwise Not Started. Adding a child to a Done parent Reopens it.
 - Work Items without children are moved by hand. Archived children are ignored: a Work Item whose children are all Archived is moved by hand again, from wherever it is.

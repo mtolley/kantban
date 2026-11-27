@@ -31,9 +31,9 @@ export function pathsOf(organizations: Organization[]): Map<string, string> {
 }
 
 export const rows = {
-  organization: (o: Organization, path: string) => ({ id: o.id, parent_id: o.parentId, path }),
+  organization: (o: Organization, path: string) => ({ id: o.id, parent_id: o.parentId, path, name: o.name }),
   grant: (g: Grant) => ({ id: g.id, member_id: g.memberId, organization_id: g.organizationId, role: g.role, delegable: g.delegable }),
-  levelScheme: (l: LevelScheme) => ({ id: l.id, organization_id: l.organizationId, levels: l.levels }),
+  levelScheme: (l: LevelScheme) => ({ id: l.id, organization_id: l.organizationId, levels: JSON.stringify(l.levels) }),
   board: (b: Board) => ({ id: b.id, name: b.name, organization_id: b.organizationId, level_id: b.levelId, wip_limit: b.wipLimit ?? null }),
   columns: (b: Board) =>
     b.columns.map((c, position) => ({ id: c.id, board_id: b.id, position, name: c.name, state: c.state, wip_limit: c.wipLimit ?? null })),
@@ -72,13 +72,13 @@ export async function seedSnapshot(db: Queryable, { rights, flow }: Snapshot): P
 /** All of the Rights, in canonical order. Rights are always loaded whole (ADR 0007). */
 export async function readRights(db: Queryable): Promise<Rights> {
   const [organizations, grants, administrators, accounts] = await Promise.all([
-    db.selectFrom("organizations").select(["id", "parent_id"]).orderBy("id").execute(),
+    db.selectFrom("organizations").select(["id", "parent_id", "name"]).orderBy("id").execute(),
     db.selectFrom("grants").selectAll().orderBy("id").execute(),
     db.selectFrom("system_administrators").select("member_id").orderBy("member_id").execute(),
     db.selectFrom("local_accounts").select(["member_id", "username", "disabled"]).orderBy("member_id").execute(),
   ]);
   return {
-    organizations: organizations.map((o) => ({ id: o.id, parentId: o.parent_id })),
+    organizations: organizations.map((o) => ({ id: o.id, parentId: o.parent_id, name: o.name })),
     grants: grants.map((g) => ({
       id: g.id,
       memberId: g.member_id,

@@ -2,10 +2,10 @@ import type { ColumnType, Generated } from "kysely";
 
 /** The Postgres tables, as Kysely sees them. Identities are text compared byte-wise (COLLATE "C"). */
 export interface Database {
-  organizations: { id: string; parent_id: string | null; path: string };
+  organizations: { id: string; parent_id: string | null; path: string; name: string };
   system_administrators: { member_id: string };
   grants: { id: string; member_id: string; organization_id: string; role: string; delegable: boolean };
-  level_schemes: { id: string; organization_id: string; levels: string[] };
+  level_schemes: { id: string; organization_id: string; levels: ColumnType<{ id: string; name: string }[], string, string> };
   boards: { id: string; name: string; organization_id: string; level_id: string; wip_limit: number | null };
   columns: { id: string; board_id: string; position: number; name: string; state: string; wip_limit: number | null };
   work_items: {

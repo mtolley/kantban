@@ -5,7 +5,7 @@ import { appendHistory, seedSnapshot } from "./db/store.ts";
 import { uuidv7 } from "./ids.ts";
 import { hashPassword } from "./passwords.ts";
 
-export type InstallSettings = { adminUsername?: string | undefined; adminPassword?: string | undefined };
+export type InstallSettings = { adminUsername?: string | undefined; adminPassword?: string | undefined; enterpriseName?: string | undefined };
 
 /**
  * Brings the database up to date and, on a brand-new install, creates the Root Organization and the first
@@ -22,7 +22,7 @@ export async function prepare(db: Db, settings: InstallSettings, now: () => Date
     }
     const at = now();
     const administrator = { memberId: uuidv7(at), username: adminUsername };
-    const installed = install({ rootOrganizationId: uuidv7(at), administrator }, at);
+    const installed = install({ rootOrganizationId: uuidv7(at), rootName: settings.enterpriseName || "Enterprise", administrator }, at);
     await seedSnapshot(tx, installed.snapshot);
     await tx
       .updateTable("local_accounts")
@@ -39,7 +39,11 @@ export async function start(env: Record<string, string | undefined> = process.en
   if (!databaseUrl) throw new Error("Set DATABASE_URL to the Postgres database kantban should use.");
   const db = connect(databaseUrl);
   const now = () => new Date();
-  await prepare(db, { adminUsername: env.KANTBAN_ADMIN_USERNAME, adminPassword: env.KANTBAN_ADMIN_PASSWORD }, now);
+  await prepare(
+    db,
+    { adminUsername: env.KANTBAN_ADMIN_USERNAME, adminPassword: env.KANTBAN_ADMIN_PASSWORD, enterpriseName: env.KANTBAN_ENTERPRISE_NAME },
+    now,
+  );
   const trustedProxies = (env.KANTBAN_TRUSTED_PROXIES ?? "").split(",").map((p) => p.trim()).filter(Boolean);
   const app = buildApp({ db, now, trustedProxies });
   await app.listen({ host: env.HOST ?? "0.0.0.0", port: Number(env.PORT ?? 8080) });

@@ -36,6 +36,10 @@ REST under a `/v1` path prefix; changes within a version are additive only. Reso
 - Reads load rows with SQL and then call the domain's pure functions (`visibilityOf`, `workItemMetrics`, `boardMetrics`, `workItemsIn`) on that partial Snapshot, so every rule lives only in the domain. A read that proves slow may be optimised in SQL, guarded by an equivalence test against the domain function.
 - First read endpoints: `GET /v1/boards/{id}` (Columns with ordered Work Item cards; needs full visibility), `GET /v1/work-items/{id}` (with parent and children summaries, filtered by visibility), `GET /v1/work-items/{id}/tree` (portfolio drill-down at summary level), `GET /v1/boards/{id}/metrics` and `GET /v1/work-items/{id}/metrics`, and `GET /v1/work-items/{id}/history`.
 
+## Administration
+
+Every domain command that shapes the enterprise has its own endpoint: Organizations (create, rename, move), Grants (grant, revoke), Level Schemes (define, rename a Level, add a Level at the top or bottom), Boards and Columns (create, add, rename, remap, reorder, remove, WIP Limits). `GET /v1/organizations` returns the Organizations a Member can see, top down, with their Levels, Boards and the Member's own Grants. The identity of anything created is read from the History the command produced, so a retry with the same `Idempotency-Key` answers with the original.
+
 ## Loaders
 
 SQL loaders live in `apps/server/src/loaders/`. Each must return exactly the domain's `neighbourhood(snapshot, command)`. Their tests seed Postgres from random Snapshots made by the generator exported at `@kantban/domain/testing`, and compare.

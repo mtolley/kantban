@@ -30,16 +30,15 @@ async function enterprise() {
   const { rights } = await readSnapshot(db);
   const root = rights.organizations[0]!.id;
   const adminId = rights.systemAdministrators[0]!;
-  // There is no command to define a Level Scheme yet, so one is written directly.
-  await db.insertInto("level_schemes").values({ id: "scheme", organization_id: root, levels: ["initiative", "story"] }).execute();
   const columns = (prefix: string) => [
     { id: `${prefix}-todo`, name: "To do", state: "Not Started" as const },
     { id: `${prefix}-doing`, name: "Doing", state: "In Progress" as const },
     { id: `${prefix}-done`, name: "Done", state: "Done" as const },
   ];
   const setup: Command[] = [
-    { kind: "createOrganization", organizationId: "imaging", parentId: root },
-    { kind: "createOrganization", organizationId: "mri", parentId: root },
+    { kind: "defineLevelScheme", levelSchemeId: "scheme", organizationId: root, levels: [{ id: "initiative", name: "Initiative" }, { id: "story", name: "Story" }] },
+    { kind: "createOrganization", organizationId: "imaging", parentId: root, name: "Imaging" },
+    { kind: "createOrganization", organizationId: "mri", parentId: root, name: "MRI" },
     { kind: "createBoard", boardId: "programme", name: "Programme", organizationId: "imaging", levelId: "initiative", columns: columns("p") },
     { kind: "createBoard", boardId: "mri-board", name: "MRI", organizationId: "mri", levelId: "story", columns: columns("m") },
     { kind: "addWorkItem", workItemId: "triage", columnId: "p-todo", parentId: null, title: "AI triage" },
@@ -192,10 +191,26 @@ describe("The API describes itself", () => {
       [
         "/health",
         "/v1/boards/{boardId}",
+        "/v1/boards/{boardId}/column-order",
+        "/v1/boards/{boardId}/columns",
+        "/v1/boards/{boardId}/wip-limit",
         "/v1/boards/{boardId}/work-items",
+        "/v1/columns/{columnId}",
+        "/v1/columns/{columnId}/remap",
+        "/v1/columns/{columnId}/wip-limit",
+        "/v1/grants/{grantId}",
+        "/v1/levels/{levelId}",
         "/v1/members/{memberId}/disable",
         "/v1/members/{memberId}/password-reset",
+        "/v1/organizations",
+        "/v1/organizations/{organizationId}",
+        "/v1/organizations/{organizationId}/boards",
+        "/v1/organizations/{organizationId}/grants",
+        "/v1/organizations/{organizationId}/level-scheme",
+        "/v1/organizations/{organizationId}/levels",
         "/v1/organizations/{organizationId}/local-accounts",
+        "/v1/organizations/{organizationId}/move",
+        "/v1/organizations/{organizationId}/organizations",
         "/v1/session",
         "/v1/session/password",
         "/v1/work-items/{workItemId}",

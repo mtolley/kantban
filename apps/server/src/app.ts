@@ -4,6 +4,7 @@ import { jsonSchemaTransform, serializerCompiler, validatorCompiler, type ZodTyp
 import { sql } from "kysely";
 import type { Db } from "./db/connect.ts";
 import { accountRoutes } from "./http/accounts.ts";
+import { adminRoutes } from "./http/admin.ts";
 import { boardRoutes } from "./http/boards.ts";
 import type { Context } from "./http/context.ts";
 import { sessionRoutes } from "./http/session.ts";
@@ -42,6 +43,7 @@ export function buildApp({
     await routes.register(sessionRoutes(context));
     await routes.register(accountRoutes(context));
     await routes.register(boardRoutes(context));
+    await routes.register(adminRoutes(context));
   });
   app.get("/v1/openapi.json", { schema: { hide: true } }, async () => app.swagger());
 

@@ -451,18 +451,22 @@ function parentProblem(
   return undefined;
 }
 
-/** A Board's Level Scheme (the nearest one defined at or above its Organization) and its Level's position in it. */
-export function levelOf(rights: Rights, flow: Flow, board: Board): { schemeId: string; index: number } | undefined {
-  let organizationId: OrganizationId | null = board.organizationId;
-  while (organizationId !== null) {
-    const scheme = flow.levelSchemes.find((s) => s.organizationId === organizationId);
-    if (scheme !== undefined) {
-      const index = scheme.levels.findIndex((l) => l.id === board.levelId);
-      return index === -1 ? undefined : { schemeId: scheme.id, index };
-    }
-    organizationId = rights.organizations.find((o) => o.id === organizationId)?.parentId ?? null;
+/** The Level Scheme an Organization uses: the one defined by it or its nearest ancestor that defines one. */
+export function levelSchemeOf(rights: Rights, flow: Flow, organizationId: OrganizationId): Flow["levelSchemes"][number] | undefined {
+  let current: OrganizationId | null = organizationId;
+  while (current !== null) {
+    const scheme = flow.levelSchemes.find((s) => s.organizationId === current);
+    if (scheme !== undefined) return scheme;
+    current = rights.organizations.find((o) => o.id === current)?.parentId ?? null;
   }
   return undefined;
+}
+
+/** A Board's Level Scheme and its Level's position in it. */
+export function levelOf(rights: Rights, flow: Flow, board: Board): { schemeId: string; index: number } | undefined {
+  const scheme = levelSchemeOf(rights, flow, board.organizationId);
+  const index = scheme?.levels.findIndex((l) => l.id === board.levelId) ?? -1;
+  return scheme === undefined || index === -1 ? undefined : { schemeId: scheme.id, index };
 }
 
 export function stateOf(flow: Flow, workItemId: WorkItemId): State | undefined {
