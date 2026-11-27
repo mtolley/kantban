@@ -32,7 +32,7 @@ export type FlowCommand =
 
 type Position = { columnId: ColumnId; state: State };
 
-export type HistoryEntry =
+export type FlowHistoryEntry =
   | {
       at: Date;
       actor: MemberId;
@@ -54,7 +54,7 @@ export type HistoryEntry =
     }
   | { at: Date; actor: MemberId; kind: "workItemArchived"; workItemId: WorkItemId };
 
-export type FlowOutcome = { ok: true; flow: Flow; history: HistoryEntry[] } | { ok: false; reason: string };
+export type FlowOutcome = { ok: true; flow: Flow; history: FlowHistoryEntry[] } | { ok: false; reason: string };
 
 /** Who did it and when: stamped on every History entry a command produces. */
 type Stamp = { actor: MemberId; at: Date };
@@ -134,7 +134,7 @@ function addWorkItem(
   };
   const rolled = rollUp(added, command.workItemId, stamp);
   if (refused(rolled)) return rolled;
-  const entry: HistoryEntry = {
+  const entry: FlowHistoryEntry = {
     ...stamp,
     kind: "workItemAdded",
     workItemId: command.workItemId,
@@ -167,7 +167,7 @@ function reparentWorkItem(
   if (refused(oldChain)) return oldChain;
   const newChain = rollUp(oldChain.flow, item.id, stamp);
   if (refused(newChain)) return newChain;
-  const entry: HistoryEntry = {
+  const entry: FlowHistoryEntry = {
     ...stamp,
     kind: "workItemReparented",
     workItemId: item.id,
@@ -200,10 +200,10 @@ function archiveWorkItem(
   };
   const rolled = rollUp(archived, item.id, stamp);
   if (refused(rolled)) return rolled;
-  const history: HistoryEntry[] = [
+  const history: FlowHistoryEntry[] = [
     { ...stamp, kind: "workItemArchived", workItemId: item.id },
     ...children.map(
-      (child): HistoryEntry => ({ ...stamp, kind: "workItemReparented", workItemId: child.id, from: item.id, to: null }),
+      (child): FlowHistoryEntry => ({ ...stamp, kind: "workItemReparented", workItemId: child.id, from: item.id, to: null }),
     ),
     ...rolled.history,
   ];
@@ -292,7 +292,7 @@ export function columnOf(flow: Flow, workItemId: WorkItemId): ColumnId | undefin
   return flow.workItems.find((w) => w.id === workItemId)?.columnId;
 }
 
-type Change = { flow: Flow; history: HistoryEntry[] };
+type Change = { flow: Flow; history: FlowHistoryEntry[] };
 type Refusal = Extract<FlowOutcome, { ok: false }>;
 const refused = (result: Change | Refusal): result is Refusal => "ok" in result;
 

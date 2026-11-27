@@ -1,10 +1,32 @@
-import { executeFlow, levelOf, type Flow, type FlowCommand, type HistoryEntry } from "./flow.ts";
-import { executeRights, isWithin, type MemberId, type OrganizationId, type Rights, type RightsCommand } from "./rights.ts";
+import { executeFlow, levelOf, type Flow, type FlowCommand, type FlowHistoryEntry } from "./flow.ts";
+import {
+  executeRights,
+  isWithin,
+  type GrantId,
+  type MemberId,
+  type OrganizationId,
+  type Rights,
+  type RightsCommand,
+  type Role,
+} from "./rights.ts";
 
 /** Everything the domain decides over: who may do what, and the work itself. */
 export type Snapshot = { rights: Rights; flow: Flow };
 
 export type Command = RightsCommand | FlowCommand;
+
+type Stamp = { at: Date; actor: MemberId };
+
+export type RightsHistoryEntry = Stamp &
+  (
+    | { kind: "grantMade"; grantId: GrantId; memberId: MemberId; organizationId: OrganizationId; role: Role; delegable: boolean }
+    | { kind: "grantRevoked"; grantId: GrantId; memberId: MemberId; organizationId: OrganizationId; role: Role; delegable: boolean }
+    | { kind: "organizationCreated"; organizationId: OrganizationId; parentId: OrganizationId }
+    | { kind: "organizationMoved"; organizationId: OrganizationId; from: OrganizationId; to: OrganizationId }
+  );
+
+/** One permanent record of a change (ADR 0002). */
+export type HistoryEntry = FlowHistoryEntry | RightsHistoryEntry;
 
 export type Outcome = { ok: true; snapshot: Snapshot; history: HistoryEntry[] } | { ok: false; reason: string };
 
@@ -20,7 +42,11 @@ export function execute(snapshot: Snapshot, actor: MemberId, command: Command, a
       const problem = strandedLinks(snapshot, result.rights, command.organizationId);
       if (problem !== undefined) return { ok: false, reason: problem };
     }
-    return { ok: true, snapshot: { ...snapshot, rights: result.rights }, history: [] };
+    return {
+      ok: true,
+      snapshot: { ...snapshot, rights: result.rights },
+      history: rightsHistory(snapshot.rights, command, { at, actor }),
+    };
   }
   const result = executeFlow(snapshot.rights, snapshot.flow, actor, command, at);
   if (!result.ok) return result;
@@ -51,4 +77,27 @@ function strandedLinks(snapshot: Snapshot, after: Rights, movedId: OrganizationI
     }
   }
   return undefined;
+}
+
+/** The History of a rights command, described from the Rights before it was applied. */
+function rightsHistory(before: Rights, command: RightsCommand, stamp: Stamp): RightsHistoryEntry[] {
+  switch (command.kind) {
+    case "grant": {
+      const { grantId, memberId, organizationId, role, delegable } = command;
+      return [{ ...stamp, kind: "grantMade", grantId, memberId, organizationId, role, delegable }];
+    }
+    case "revoke": {
+      const grant = before.grants.find((g) => g.id === command.grantId);
+      if (grant === undefined) return [];
+      const { id, memberId, organizationId, role, delegable } = grant;
+      return [{ ...stamp, kind: "grantRevoked", grantId: id, memberId, organizationId, role, delegable }];
+    }
+    case "createOrganization":
+      return [{ ...stamp, kind: "organizationCreated", organizationId: command.organizationId, parentId: command.parentId }];
+    case "moveOrganization": {
+      const from = before.organizations.find((o) => o.id === command.organizationId)?.parentId;
+      if (from === undefined || from === null) return [];
+      return [{ ...stamp, kind: "organizationMoved", organizationId: command.organizationId, from, to: command.newParentId }];
+    }
+  }
 }

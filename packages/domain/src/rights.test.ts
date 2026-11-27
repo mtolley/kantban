@@ -307,3 +307,41 @@ describe("Integrity", () => {
     expect(executeAs(rights, "sam", { kind: "moveOrganization", organizationId: "mri", newParentId: "nowhere" })).toMatchObject({ ok: false });
   });
 });
+
+describe("History of rights changes", () => {
+  const start: Rights = {
+    organizations,
+    grants: [{ id: "g-bob", memberId: "bob", organizationId: "mri", role: "Contributor", delegable: false }],
+    systemAdministrators: ["sam"],
+  };
+
+  test("making a Grant is recorded", () => {
+    expect(
+      executeAs(start, "sam", { kind: "grant", grantId: "g-carol", memberId: "carol", organizationId: "ct", role: "Viewer", delegable: true }),
+    ).toMatchObject({
+      ok: true,
+      history: [{ at, actor: "sam", kind: "grantMade", grantId: "g-carol", memberId: "carol", organizationId: "ct", role: "Viewer", delegable: true }],
+    });
+  });
+
+  test("revoking a Grant is recorded with what it was", () => {
+    expect(executeAs(start, "sam", { kind: "revoke", grantId: "g-bob" })).toMatchObject({
+      ok: true,
+      history: [{ at, actor: "sam", kind: "grantRevoked", grantId: "g-bob", memberId: "bob", organizationId: "mri", role: "Contributor" }],
+    });
+  });
+
+  test("creating an Organization is recorded", () => {
+    expect(executeAs(start, "sam", { kind: "createOrganization", organizationId: "radiology", parentId: "medical" })).toMatchObject({
+      ok: true,
+      history: [{ at, actor: "sam", kind: "organizationCreated", organizationId: "radiology", parentId: "medical" }],
+    });
+  });
+
+  test("moving an Organization is recorded with its old and new parent", () => {
+    expect(executeAs(start, "sam", { kind: "moveOrganization", organizationId: "mri", newParentId: "finance" })).toMatchObject({
+      ok: true,
+      history: [{ at, actor: "sam", kind: "organizationMoved", organizationId: "mri", from: "medical", to: "finance" }],
+    });
+  });
+});
