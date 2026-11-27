@@ -96,9 +96,17 @@ _Avoid_: Assignee, Responsible
 A flag that one Work Item needs another to finish first; it may cross Organizations, Levels and Level Schemes, and it signals risk without ever preventing work from being pulled.
 _Avoid_: Blocker, Link
 
+**Open Dependency**:
+A Dependency whose depended-on Work Item is not Done.
+_Avoid_: Active, Unresolved, Blocking
+
 **Archived**:
 The condition of a Work Item, Board or Organization that is hidden from Boards and excluded from all metrics, past ones included, but kept in History; nothing in kantban is ever deleted.
 _Avoid_: Deleted, Closed, Removed
+
+**System**:
+The actor recorded in History for changes kantban makes itself, such as offboarding a leaver detected at sign-in.
+_Avoid_: Bot, Automation, Admin
 
 **History**:
 The permanent, unalterable record of every change to Organizations, Work Items, Boards and Grants: who, what, when, and from what to what.

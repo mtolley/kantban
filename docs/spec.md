@@ -28,7 +28,8 @@ The primary user is the portfolio manager, looking at flow across many teams in 
 - Each Board shows exactly one Level and belongs to exactly one Organization. An Organization may have many Boards.
 - Within a Column, Work Items are ordered by hand; the top item is the next to pull. A Contributor can drop a Work Item before any other in the Column, or at the bottom. A Work Item that arrives without a chosen spot (added, moved, derived, handed over, or relocated by a Column removal) goes to the bottom. Reordering is recorded in History but is not flow, so it never affects metrics.
 - WIP Limits apply per Column and optionally per Board. They are soft: exceeding one is allowed and recorded as a Breach (ADR 0001).
-- A Dependency can link any two Work Items the creator can see. It shows on both Boards and rolls up to the dependent item's ancestors. It never blocks (ADR 0001).
+- A Work Item has a title and an optional description; edits are recorded in History. Custom fields are out of scope for the prototype.
+- A Dependency can link any two Work Items the creator can see. It shows on both Boards and rolls up to the dependent item's ancestors. It never blocks (ADR 0001). Creating or removing one requires Contributor on the dependent Work Item's Organization and visibility of the other. A Dependency is open until the Work Item it depends on is Done, and opens again if that Work Item Reopens. Cycles are refused.
 - Owners are informational only: no per-Member WIP Limits and no effect on rights.
 
 ## Boards
@@ -43,7 +44,7 @@ The primary user is the portfolio manager, looking at flow across many teams in 
 
 ## Metrics
 
-Shown at every Level, computed from History (ADR 0002): Throughput, Cycle Time, Work Item Age, WIP, Breaches, Reopens, and Dependency count and age.
+Shown at every Level, computed from History (ADR 0002): Throughput, Cycle Time, Work Item Age, WIP, Breaches, Reopens, and open Dependencies (how many, and how long each has been open) for a Work Item and its descendants, and for a Board.
 
 - A Work Item counts toward Throughput once, in the period of its last entry into Done, consistent with Cycle Time. A later Reopen therefore changes earlier periods' Throughput.
 - Periods are given as exact instants; time zones are the caller's concern.
@@ -55,7 +56,7 @@ Shown at every Level, computed from History (ADR 0002): Throughput, Cycle Time, 
 - **Re-parenting a Work Item**: allowed within its Level Scheme. The derived States of both the old and new parents update.
 - **Moving a Work Item to another Board**: allowed between Boards at the same Level. It lands in the first Column mapped to its current State and keeps its History.
 - **Archiving**: nothing is deleted. Archived items are hidden and excluded from all metrics, past ones included. Archiving a parent detaches its children rather than archiving them.
-- **Leavers**: a Member disabled in the identity provider (or a disabled Local Account) is detected at sign-in. Their Grants are revoked and they are removed as Owner from Work Items that are not Done.
+- **Leavers**: a Member disabled in the identity provider (or a disabled Local Account) is detected at sign-in. Their Grants are revoked and they are removed as Owner from Work Items that are not Done. kantban itself is recorded as the actor (`system`), with what triggered it; a System Administrator can also offboard a Member by hand.
 
 ## Out of scope for the prototype
 
