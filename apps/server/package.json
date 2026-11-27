@@ -4,12 +4,14 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "start": "node src/main.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@kantban/domain": "workspace:^",
     "fastify": "^5.12.8",
+    "hash-wasm": "^4.13.0",
     "kysely": "^0.29.9",
     "pg": "^8.23.1"
   },

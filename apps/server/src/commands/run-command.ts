@@ -1,7 +1,12 @@
 import { execute, type Command, type HistoryEntry, type MemberId } from "@kantban/domain";
+import type { Transaction } from "kysely";
 import type { Db } from "../db/connect.ts";
+import type { Database } from "../db/schema.ts";
 import { appendHistory, reviveHistory, writeChanges } from "../db/store.ts";
 import { loadNeighbourhood } from "../loaders/neighbourhood.ts";
+
+/** Server-only work done in a command's transaction once the domain has accepted it. */
+export type Alongside = (tx: Transaction<Database>) => Promise<void>;
 
 export type CommandResult = { ok: true; history: HistoryEntry[] } | { ok: false; reason: string };
 
@@ -18,7 +23,12 @@ export async function runCommand(
   db: Db,
   actor: MemberId,
   command: Command,
-  options: { at?: Date; idempotencyKey?: string } = {},
+  options: {
+    at?: Date;
+    idempotencyKey?: string;
+    /** Server-only work (e.g. storing a password hash) done in the same transaction when the domain accepts the command. */
+    alongside?: Alongside;
+  } = {},
 ): Promise<CommandResult> {
   for (let attempt = 1; ; attempt++) {
     try {
@@ -41,6 +51,7 @@ export async function runCommand(
           if (outcome.ok) {
             await writeChanges(tx, before, outcome.snapshot);
             await appendHistory(tx, outcome.history);
+            await options.alongside?.(tx);
           }
           if (idempotencyKey !== undefined) {
             await tx

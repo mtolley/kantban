@@ -21,7 +21,11 @@ class DbScope {
   private readonly boards = new Set<string>();
   private readonly dependencies = new Set<string>();
 
-  constructor(private readonly db: Queryable) {}
+  private readonly db: Queryable;
+
+  constructor(db: Queryable) {
+    this.db = db;
+  }
 
   ids() {
     return { boards: [...this.boards], workItems: [...this.workItems], dependencies: [...this.dependencies] };

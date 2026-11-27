@@ -1,5 +1,6 @@
 import { executeBoard, type BoardCommand, type BoardHistoryEntry, type BoardOutcome } from "./boards.ts";
 import { executeDependency, type DependencyCommand, type DependencyHistoryEntry, type DependencyOutcome } from "./dependencies.ts";
+import type { InstallHistoryEntry } from "./install.ts";
 import { offboardMember, type MemberCommand, type MemberHistoryEntry } from "./members.ts";
 import { breachesBetween, type BreachHistoryEntry } from "./wip.ts";
 import { executeFlow, levelOf, type Flow, type FlowCommand, type FlowHistoryEntry, type FlowOutcome, type Stamp } from "./flow.ts";
@@ -36,7 +37,8 @@ export type HistoryEntry =
   | BoardHistoryEntry
   | BreachHistoryEntry
   | MemberHistoryEntry
-  | DependencyHistoryEntry;
+  | DependencyHistoryEntry
+  | InstallHistoryEntry;
 
 export type Outcome = { ok: true; snapshot: Snapshot; history: HistoryEntry[] } | { ok: false; reason: string };
 

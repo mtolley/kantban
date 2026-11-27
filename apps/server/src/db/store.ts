@@ -61,6 +61,7 @@ export async function seedSnapshot(db: Queryable, { rights, flow }: Snapshot): P
   await insert("organizations", rights.organizations.map((o) => rows.organization(o, paths.get(o.id)!)));
   await insert("system_administrators", rights.systemAdministrators.map((member_id) => ({ member_id })));
   await insert("grants", rights.grants.map(rows.grant));
+  await insert("local_accounts", rights.accounts.map((a) => ({ member_id: a.memberId, username: a.username })));
   await insert("level_schemes", flow.levelSchemes.map(rows.levelScheme));
   await insert("boards", flow.boards.map(rows.board));
   await insert("columns", flow.boards.flatMap(rows.columns));
@@ -70,10 +71,11 @@ export async function seedSnapshot(db: Queryable, { rights, flow }: Snapshot): P
 
 /** All of the Rights, in canonical order. Rights are always loaded whole (ADR 0007). */
 export async function readRights(db: Queryable): Promise<Rights> {
-  const [organizations, grants, administrators] = await Promise.all([
+  const [organizations, grants, administrators, accounts] = await Promise.all([
     db.selectFrom("organizations").select(["id", "parent_id"]).orderBy("id").execute(),
     db.selectFrom("grants").selectAll().orderBy("id").execute(),
     db.selectFrom("system_administrators").select("member_id").orderBy("member_id").execute(),
+    db.selectFrom("local_accounts").select(["member_id", "username"]).orderBy("member_id").execute(),
   ]);
   return {
     organizations: organizations.map((o) => ({ id: o.id, parentId: o.parent_id })),
@@ -85,6 +87,7 @@ export async function readRights(db: Queryable): Promise<Rights> {
       delegable: g.delegable,
     })),
     systemAdministrators: administrators.map((a) => a.member_id),
+    accounts: accounts.map((a) => ({ memberId: a.member_id, username: a.username })),
   };
 }
 
@@ -171,6 +174,10 @@ export async function writeChanges(db: Queryable, before: Snapshot, after: Snaps
   const addedAdministrators = administrators(after).filter((a) => !before.rights.systemAdministrators.includes(a.id));
   for (const a of removedAdministrators) await db.deleteFrom("system_administrators").where("member_id", "=", a.id).execute();
   for (const a of addedAdministrators) await db.insertInto("system_administrators").values({ member_id: a.id }).execute();
+  // The domain only ever adds Local Accounts; passwords are set by the server alongside.
+  for (const a of after.rights.accounts.filter((a) => !before.rights.accounts.some((b) => b.memberId === a.memberId))) {
+    await db.insertInto("local_accounts").values({ member_id: a.memberId, username: a.username }).execute();
+  }
 
   await sync("level_schemes", before.flow.levelSchemes, after.flow.levelSchemes, rows.levelScheme as never);
   await sync("boards", before.flow.boards, after.flow.boards, rows.board as never);

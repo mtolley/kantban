@@ -10,3 +10,4 @@ export type { WorkItemMetrics, BoardMetrics } from "./metrics.ts";
 export { boardMetrics, workItemMetrics } from "./metrics.ts";
 export { neighbourhood, planFor } from "./neighbourhood.ts";
 export type { LoadStep } from "./neighbourhood.ts";
+export { install } from "./install.ts";

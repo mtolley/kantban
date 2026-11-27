@@ -10,6 +10,7 @@ export function canonical(snapshot: Snapshot): Snapshot {
       organizations: byId(rights.organizations),
       grants: byId(rights.grants),
       systemAdministrators: [...rights.systemAdministrators].sort(),
+      accounts: [...rights.accounts].sort((a, b) => (a.memberId < b.memberId ? -1 : 1)),
     },
     flow: {
       levelSchemes: byId(flow.levelSchemes),

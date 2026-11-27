@@ -131,9 +131,11 @@ class Scope {
   private readonly workItems = new Set<WorkItemId>();
   private readonly boards = new Set<BoardId>();
   private readonly dependencies = new Set<string>();
+  private readonly snapshot: Snapshot;
   private readonly flow: Flow;
 
-  constructor(private readonly snapshot: Snapshot) {
+  constructor(snapshot: Snapshot) {
+    this.snapshot = snapshot;
     this.flow = snapshot.flow;
   }
 

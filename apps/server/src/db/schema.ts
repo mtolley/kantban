@@ -30,6 +30,9 @@ export interface Database {
     board_id: string | null;
     organization_id: string | null;
   };
+  local_accounts: { member_id: string; username: string; password_hash: string | null; disabled: ColumnType<boolean, boolean | undefined, boolean> };
+  tokens: { hash: string; member_id: string; kind: string; created_at: Date; last_used_at: Date; expires_at: Date };
+  sign_in_log: { id: Generated<string>; at: Date; username: string; address: string; member_id: string | null; succeeded: boolean };
   idempotency_keys: {
     key: string;
     actor: string;
