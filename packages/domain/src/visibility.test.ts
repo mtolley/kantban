@@ -9,15 +9,16 @@ import { visibilityOf, type Snapshot } from "./index.ts";
 //
 // Paula views the Portfolio Organization; Mo contributes in MRI. Neither holds any other Grant.
 const columns = [
-  { id: "todo", state: "Not Started" },
-  { id: "doing", state: "In Progress" },
-  { id: "done", state: "Done" },
+  { id: "todo", name: "todo", state: "Not Started" },
+  { id: "doing", name: "doing", state: "In Progress" },
+  { id: "done", name: "done", state: "Done" },
 ] as const;
 const board = (id: string, organizationId: string, levelId: string) => ({
   id,
+  name: id,
   organizationId,
   levelId,
-  columns: columns.map((c) => ({ id: `${id}-${c.id}`, state: c.state })),
+  columns: columns.map((c) => ({ id: `${id}-${c.id}`, name: c.id, state: c.state })),
 });
 const item = (id: string, boardId: string, parentId: string | null) => ({
   id,

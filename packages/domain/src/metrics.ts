@@ -40,6 +40,8 @@ export type BoardMetrics = {
   throughput: number;
   /** Work Items In Progress on this Board just before `to`. */
   wip: number;
+  /** Times a WIP Limit on this Board (its own or a Column's) was first exceeded within [from, to). */
+  breaches: number;
 };
 
 export function boardMetrics(
@@ -64,7 +66,11 @@ export function boardMetrics(
     return latest !== undefined && latest.state === "In Progress" && onBoard(latest.columnId);
   }).length;
 
-  return { throughput, wip };
+  const breaches = history.filter(
+    (entry) => entry.kind === "wipLimitBreached" && entry.boardId === boardId && entry.at >= from && entry.at < to,
+  ).length;
+
+  return { throughput, wip, breaches };
 }
 
 /** Every time the Work Item arrived in a Column (by being added, moved, or derived), in order. */

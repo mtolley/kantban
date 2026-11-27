@@ -25,12 +25,21 @@ The primary user is the portfolio manager, looking at flow across many teams in 
 - Work Items without children are moved by hand. Archived children are ignored: a Work Item whose children are all Archived is moved by hand again, from wherever it is.
 - When a Work Item's derived State changes, it moves to the first Column on its Board mapped to the new State. It can be dragged by hand between Columns of its current State, but never into a Column of a different State.
 - Moving, adding, re-parenting and archiving Work Items requires Contributor on the Board's Organization; moving a Work Item to another Board requires it on both Boards' Organizations. Giving a Work Item a parent also requires at least Viewer on the parent's Organization. The domain checks all of this itself.
-- Every Board always has at least one Column for each State, so a derived State can always be shown.
 - Each Board shows exactly one Level and belongs to exactly one Organization. An Organization may have many Boards.
-- Within a Column, Work Items are ordered by hand; the top item is the next to pull.
+- Within a Column, Work Items are ordered by hand; the top item is the next to pull. (Not yet built.)
 - WIP Limits apply per Column and optionally per Board. They are soft: exceeding one is allowed and recorded as a Breach (ADR 0001).
 - A Dependency can link any two Work Items the creator can see. It shows on both Boards and rolls up to the dependent item's ancestors. It never blocks (ADR 0001).
 - Owners are informational only: no per-Member WIP Limits and no effect on rights.
+
+## Boards
+
+- Creating and configuring Boards requires Board Manager on the Board's Organization.
+- A Board's Organization and Level are fixed when it is created. The Level must belong to the Level Scheme that applies to that Organization. To restructure, create a new Board and move Work Items across.
+- Every Board always has at least one Column for each State, so a derived State can always be shown.
+- Columns can be added, renamed and reordered at any time. A Column's State can be changed only while it is empty.
+- Removing a Column moves its Work Items to a chosen Column of the same State, recording each move. Removing the last Column for a State is refused.
+- A Column WIP Limit counts every unarchived Work Item in that Column. A Board WIP Limit counts the Board's Work Items that are In Progress.
+- A Breach is recorded when a count first goes over its WIP Limit, whatever caused it: a move, a derived move, an addition, a hand-over, or a limit being lowered. Another Breach is recorded only after the count has dropped back to the limit or below.
 
 ## Metrics
 

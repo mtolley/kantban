@@ -10,9 +10,13 @@ export type Flow = {
   levelSchemes: { id: string; organizationId: OrganizationId; levels: LevelId[] }[];
   boards: {
     id: BoardId;
+    name: string;
     organizationId: OrganizationId;
     levelId: LevelId;
-    columns: { id: ColumnId; state: State }[];
+    /** Soft cap on the Board's Work Items that are In Progress. */
+    wipLimit?: number;
+    /** In display order. */
+    columns: { id: ColumnId; name: string; state: State; wipLimit?: number }[];
   }[];
   workItems: {
     id: WorkItemId;

@@ -19,6 +19,7 @@ export type Rights = {
 export type Request =
   | { kind: "view"; organizationId: OrganizationId }
   | { kind: "contribute"; organizationId: OrganizationId }
+  | { kind: "manageBoards"; organizationId: OrganizationId }
   | { kind: "grant"; memberId: MemberId; organizationId: OrganizationId; role: Role; delegable: boolean }
   | { kind: "revoke"; grantId: GrantId }
   | { kind: "createOrganization"; parentId: OrganizationId }
@@ -63,6 +64,8 @@ function requirementsFor(rights: Rights, request: Request): Requirements {
       return [{ organizationId: request.organizationId, role: "Viewer", delegable: false }];
     case "contribute":
       return [{ organizationId: request.organizationId, role: "Contributor", delegable: false }];
+    case "manageBoards":
+      return [{ organizationId: request.organizationId, role: "Board Manager", delegable: false }];
     case "grant":
       // No escalation: you can only Grant a Role you hold, within your scope, and only if Delegable.
       return [{ organizationId: request.organizationId, role: request.role, delegable: true }];

@@ -26,32 +26,35 @@ const flow: Flow = {
     {
       id: "programme",
       organizationId: "imaging",
+      name: "Board",
       levelId: "initiative",
       columns: [
-        { id: "backlog", state: "Not Started" },
-        { id: "discovery", state: "In Progress" },
-        { id: "delivery", state: "In Progress" },
-        { id: "shipped", state: "Done" },
+        { id: "backlog", name: "backlog", state: "Not Started" },
+        { id: "discovery", name: "discovery", state: "In Progress" },
+        { id: "delivery", name: "delivery", state: "In Progress" },
+        { id: "shipped", name: "shipped", state: "Done" },
       ],
     },
     {
       id: "mri-board",
       organizationId: "mri",
+      name: "Board",
       levelId: "story",
       columns: [
-        { id: "mri-todo", state: "Not Started" },
-        { id: "mri-doing", state: "In Progress" },
-        { id: "mri-done", state: "Done" },
+        { id: "mri-todo", name: "mri-todo", state: "Not Started" },
+        { id: "mri-doing", name: "mri-doing", state: "In Progress" },
+        { id: "mri-done", name: "mri-done", state: "Done" },
       ],
     },
     {
       id: "ct-board",
       organizationId: "ct",
+      name: "Board",
       levelId: "story",
       columns: [
-        { id: "ct-todo", state: "Not Started" },
-        { id: "ct-doing", state: "In Progress" },
-        { id: "ct-done", state: "Done" },
+        { id: "ct-todo", name: "ct-todo", state: "Not Started" },
+        { id: "ct-doing", name: "ct-doing", state: "In Progress" },
+        { id: "ct-done", name: "ct-done", state: "Done" },
       ],
     },
   ],
@@ -194,7 +197,7 @@ describe("Adding Work Items", () => {
       levelSchemes: [...flow.levelSchemes, { id: "it-scheme", organizationId: "it", levels: ["epic", "task"] }],
       boards: [
         ...flow.boards,
-        { id: "it-board", organizationId: "it", levelId: "task", columns: [{ id: "it-todo", state: "Not Started" }] },
+        { id: "it-board", organizationId: "it", name: "Board", levelId: "task", columns: [{ id: "it-todo", name: "it-todo", state: "Not Started" }] },
       ],
     };
     const withItOrganization: Rights = { ...rights, organizations: [...rights.organizations, { id: "it", parentId: "root" }] };
@@ -327,11 +330,12 @@ describe("Deeper hierarchies", () => {
         {
           id: "portfolio-board",
           organizationId: "root",
+          name: "Board",
           levelId: "portfolio",
           columns: [
-            { id: "p-funnel", state: "Not Started" },
-            { id: "p-active", state: "In Progress" },
-            { id: "p-done", state: "Done" },
+            { id: "p-funnel", name: "p-funnel", state: "Not Started" },
+            { id: "p-active", name: "p-active", state: "In Progress" },
+            { id: "p-done", name: "p-done", state: "Done" },
           ],
         },
       ],

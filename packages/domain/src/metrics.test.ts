@@ -6,9 +6,9 @@ import { boardMetrics, execute, workItemMetrics, type Command, type HistoryEntry
 // ├── MRI     — MRI Board: MRI Story under AI triage
 // └── CT      — CT Board: CT Story under AI triage
 const columns = (boardId: string) => [
-  { id: `${boardId}-todo`, state: "Not Started" as const },
-  { id: `${boardId}-doing`, state: "In Progress" as const },
-  { id: `${boardId}-done`, state: "Done" as const },
+  { id: `${boardId}-todo`, name: `${boardId}-todo`, state: "Not Started" as const },
+  { id: `${boardId}-doing`, name: `${boardId}-doing`, state: "In Progress" as const },
+  { id: `${boardId}-done`, name: `${boardId}-done`, state: "Done" as const },
 ];
 const start: Snapshot = {
   rights: {
@@ -18,15 +18,15 @@ const start: Snapshot = {
       { id: "mri", parentId: "root" },
       { id: "ct", parentId: "root" },
     ],
-    grants: [{ id: "g-alice", memberId: "alice", organizationId: "root", role: "Contributor", delegable: false }],
+    grants: [{ id: "g-alice", memberId: "alice", organizationId: "root", role: "Board Manager", delegable: false }],
     systemAdministrators: [],
   },
   flow: {
     levelSchemes: [{ id: "scheme", organizationId: "root", levels: ["initiative", "story"] }],
     boards: [
-      { id: "programme", organizationId: "imaging", levelId: "initiative", columns: columns("programme") },
-      { id: "mri", organizationId: "mri", levelId: "story", columns: columns("mri") },
-      { id: "ct", organizationId: "ct", levelId: "story", columns: columns("ct") },
+      { id: "programme", organizationId: "imaging", name: "Board", levelId: "initiative", columns: columns("programme") },
+      { id: "mri", organizationId: "mri", name: "Board", levelId: "story", columns: columns("mri") },
+      { id: "ct", organizationId: "ct", name: "Board", levelId: "story", columns: columns("ct") },
     ],
     workItems: [
       { id: "triage", boardId: "programme", columnId: "programme-todo", parentId: null, archived: false },
@@ -190,5 +190,20 @@ describe("Board metrics", () => {
       boardMetrics(snapshot, history, "mri", day(0), day(2)).wip,
       boardMetrics(snapshot, history, "mri", day(0), day(5)).wip,
     ]).toEqual([2, 1]);
+  });
+
+  test("Breaches counts the Board's WIP Limit Breaches within the period", () => {
+    const { snapshot, history } = play(
+      [day(0), { kind: "setWipLimit", boardId: "mri", columnId: "mri-doing", limit: 1 }],
+      [day(1), move("mri-1", "mri-doing")],
+      [day(2), add("mri-2", "mri-doing")],
+      [day(3), move("mri-2", "mri-done")],
+      [day(9), move("mri-2", "mri-doing")],
+    );
+    expect([
+      boardMetrics(snapshot, history, "mri", ...week1).breaches,
+      boardMetrics(snapshot, history, "mri", ...week2).breaches,
+      boardMetrics(snapshot, history, "ct", ...week1).breaches,
+    ]).toEqual([1, 1, 0]);
   });
 });
