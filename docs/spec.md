@@ -13,6 +13,8 @@ The primary user is the portfolio manager, looking at flow across many teams in 
 - A Member can hold Grants on any number of Organizations.
 - Making a Grant requires a Delegable Grant, and can only give the granter's own Role or a lower one, within the granter's scope.
 - Revoking a Grant never revokes the Grants its holder made. History records who made each Grant.
+- Revoking a Grant takes the same authority as making it: a Delegable Grant covering its Organization at the same Role or higher.
+- Creating a sub-Organization requires Organization Administrator on its parent. Moving an Organization requires Organization Administrator (Delegable not needed) over both the old and new parent. Nobody, not even a System Administrator, can move the Root Organization or move an Organization beneath its own descendant.
 - Viewing: a Grant lets a Member see the Boards of that Organization and its descendants. Anyone who can see a Work Item can also see its directly linked parent and children (title, State, flow metrics), wherever they live.
 
 ## Work and flow
@@ -49,5 +51,6 @@ AI agents as participants, Classes of Service, Flow Efficiency, provisioning syn
 - Login Mode is set install-wide by a System Administrator (ADR 0005).
 - In Local Login Mode, creating a Local Account means making its first Grant, so it requires a Delegable Grant and follows the usual Grant rules.
 - A Local Account can be reset or disabled only by a System Administrator, or by someone whose Delegable Grants cover every Organization where that account holds a Grant, at the same Role or higher.
+- Only a System Administrator can reset a System Administrator's Local Account, or a Local Account that holds no Grants.
 - In OIDC Login Mode, only System Administrators' Local Accounts work. Switching from Local to OIDC offers a one-time migration that matches Local Accounts to OIDC identities by email.
 - No MFA in the prototype. Passwords are hashed with Argon2.
