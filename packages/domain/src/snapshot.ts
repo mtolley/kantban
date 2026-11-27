@@ -61,6 +61,9 @@ function apply(snapshot: Snapshot, actor: MemberId, command: Command, at: Date):
     case "archiveWorkItem":
     case "moveWorkItemToBoard":
     case "reorderWorkItem":
+    case "editWorkItem":
+    case "addOwner":
+    case "removeOwner":
       return withFlow(snapshot, executeFlow(snapshot.rights, snapshot.flow, actor, command, at));
   }
 }

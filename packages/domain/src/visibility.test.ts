@@ -27,6 +27,9 @@ const item = (id: string, boardId: string, parentId: string | null) => ({
   parentId,
   archived: false,
   rank: "V",
+  title: id,
+  description: "",
+  owners: [],
 });
 
 const snapshot: Snapshot = {

@@ -55,7 +55,7 @@ describe("Creating Boards", () => {
   test("a Board Manager can create a Board that work can then be added to", () => {
     const { snapshot } = play(empty, ["bea", createMriBoard]);
     expect(
-      execute(snapshot, "carl", { kind: "addWorkItem", workItemId: "s1", columnId: "todo", parentId: null }, at),
+      execute(snapshot, "carl", { kind: "addWorkItem", title: "Work", workItemId: "s1", columnId: "todo", parentId: null }, at),
     ).toMatchObject({ ok: true });
   });
 
@@ -92,7 +92,7 @@ describe("Configuring Columns", () => {
   const withWork = play(
     empty,
     ["bea", createMriBoard],
-    ["carl", { kind: "addWorkItem", workItemId: "s1", columnId: "doing", parentId: null }],
+    ["carl", { kind: "addWorkItem", title: "Work", workItemId: "s1", columnId: "doing", parentId: null }],
   ).snapshot;
   const columnsOf = (snapshot: Snapshot) => snapshot.flow.boards.find((b) => b.id === "mri-board")?.columns ?? [];
 
@@ -172,7 +172,7 @@ describe("Removing Columns", () => {
   const withWork = play(
     empty,
     ["bea", createMriBoard],
-    ["carl", { kind: "addWorkItem", workItemId: "s1", columnId: "doing", parentId: null }],
+    ["carl", { kind: "addWorkItem", title: "Work", workItemId: "s1", columnId: "doing", parentId: null }],
   ).snapshot;
   const removeDoing = { kind: "removeColumn", columnId: "doing", destinationColumnId: "review" } as const;
 
@@ -207,7 +207,7 @@ describe("WIP Limits and Breaches", () => {
   const board = play(empty, ["bea", createMriBoard]).snapshot;
   const add = (workItemId: string, columnId: string): [string, Command] => [
     "carl",
-    { kind: "addWorkItem", workItemId, columnId, parentId: null },
+    { kind: "addWorkItem", title: "Work", workItemId, columnId, parentId: null },
   ];
   const limitDoing = (limit: number | null): [string, Command] => [
     "bea",
@@ -217,7 +217,7 @@ describe("WIP Limits and Breaches", () => {
 
   test("exceeding a Column's WIP Limit is allowed", () => {
     const { snapshot } = play(board, limitDoing(1), add("s1", "doing"));
-    expect(execute(snapshot, "carl", { kind: "addWorkItem", workItemId: "s2", columnId: "doing", parentId: null }, at)).toMatchObject({
+    expect(execute(snapshot, "carl", { kind: "addWorkItem", title: "Work", workItemId: "s2", columnId: "doing", parentId: null }, at)).toMatchObject({
       ok: true,
     });
   });
@@ -280,9 +280,9 @@ describe("WIP Limits and Breaches", () => {
       board,
       ["bea", programme],
       ["bea", { kind: "setWipLimit", boardId: "programme", columnId: "p-doing", limit: 1 }],
-      ["carl", { kind: "addWorkItem", workItemId: "i1", columnId: "p-doing", parentId: null }],
-      ["carl", { kind: "addWorkItem", workItemId: "i2", columnId: "p-todo", parentId: null }],
-      ["carl", { kind: "addWorkItem", workItemId: "s1", columnId: "todo", parentId: "i2" }],
+      ["carl", { kind: "addWorkItem", title: "Work", workItemId: "i1", columnId: "p-doing", parentId: null }],
+      ["carl", { kind: "addWorkItem", title: "Work", workItemId: "i2", columnId: "p-todo", parentId: null }],
+      ["carl", { kind: "addWorkItem", title: "Work", workItemId: "s1", columnId: "todo", parentId: "i2" }],
       ["carl", { kind: "moveWorkItem", workItemId: "s1", columnId: "doing" }],
     );
     expect(breaches(history)).toMatchObject([{ boardId: "programme", columnId: "p-doing", count: 2 }]);

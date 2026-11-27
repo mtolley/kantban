@@ -37,7 +37,7 @@ const start: Snapshot = {
 
 const at = new Date("2026-12-01T09:00:00Z");
 const add = (workItemId: string, columnId: string, parentId: string | null = null): Command => ({
-  kind: "addWorkItem",
+  kind: "addWorkItem", title: "Work",
   workItemId,
   columnId,
   parentId,

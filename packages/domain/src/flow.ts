@@ -29,13 +29,27 @@ export type Flow = {
     archived: boolean;
     /** Sorts the Work Item within its Column; see ADR 0006. */
     rank: string;
+    title: string;
+    description: string;
+    /** The Members working on it; informational only. */
+    owners: MemberId[];
   }[];
 };
 
 export type FlowCommand =
   /** Lands at the bottom of the Column unless `beforeWorkItemId` names a spot. */
   | { kind: "moveWorkItem"; workItemId: WorkItemId; columnId: ColumnId; beforeWorkItemId?: WorkItemId }
-  | { kind: "addWorkItem"; workItemId: WorkItemId; columnId: ColumnId; parentId: WorkItemId | null }
+  | {
+      kind: "addWorkItem";
+      workItemId: WorkItemId;
+      columnId: ColumnId;
+      parentId: WorkItemId | null;
+      title: string;
+      description?: string;
+    }
+  | { kind: "editWorkItem"; workItemId: WorkItemId; title?: string; description?: string }
+  | { kind: "addOwner"; workItemId: WorkItemId; memberId: MemberId }
+  | { kind: "removeOwner"; workItemId: WorkItemId; memberId: MemberId }
   | { kind: "reparentWorkItem"; workItemId: WorkItemId; parentId: WorkItemId | null }
   | { kind: "archiveWorkItem"; workItemId: WorkItemId }
   | { kind: "moveWorkItemToBoard"; workItemId: WorkItemId; boardId: BoardId }
@@ -66,6 +80,16 @@ export type FlowHistoryEntry =
       to: WorkItemId | null;
     }
   | { at: Date; actor: MemberId; kind: "workItemArchived"; workItemId: WorkItemId }
+  | {
+      at: Date;
+      actor: MemberId;
+      kind: "workItemEdited";
+      workItemId: WorkItemId;
+      title?: { from: string; to: string };
+      description?: { from: string; to: string };
+    }
+  | { at: Date; actor: MemberId; kind: "ownerAdded"; workItemId: WorkItemId; memberId: MemberId }
+  | { at: Date; actor: MemberId; kind: "ownerRemoved"; workItemId: WorkItemId; memberId: MemberId }
   | {
       at: Date;
       actor: MemberId;
@@ -101,6 +125,11 @@ export function executeFlow(
       return moveWorkItemToBoard(rights, flow, stamp, command);
     case "reorderWorkItem":
       return reorderWorkItem(rights, flow, stamp, command);
+    case "editWorkItem":
+      return editWorkItem(rights, flow, stamp, command);
+    case "addOwner":
+    case "removeOwner":
+      return changeOwner(rights, flow, stamp, command);
   }
 }
 
@@ -144,6 +173,7 @@ function addWorkItem(
   if (flow.workItems.some((w) => w.id === command.workItemId)) {
     return { ok: false, reason: "A Work Item with this identity already exists" };
   }
+  if (command.title.trim() === "") return { ok: false, reason: "A Work Item needs a title" };
   const board = boardOfColumn(flow, command.columnId);
   const column = board?.columns.find((c) => c.id === command.columnId);
   if (board === undefined || column === undefined) return { ok: false, reason: "No such Column" };
@@ -165,6 +195,9 @@ function addWorkItem(
         parentId: command.parentId,
         archived: false,
         rank: bottomRank(flow, column.id),
+        title: command.title.trim(),
+        description: command.description ?? "",
+        owners: [],
       },
     ],
   };
@@ -273,6 +306,84 @@ function reorderWorkItem(
         beforeWorkItemId: command.beforeWorkItemId,
       },
     ],
+  };
+}
+
+type WorkItem = Flow["workItems"][number];
+
+/** The Work Item and its Board, if it exists, is not Archived, and the actor may contribute to it. */
+function contributable(
+  rights: Rights,
+  flow: Flow,
+  actor: MemberId,
+  workItemId: WorkItemId,
+): { item: WorkItem; board: Board } | { ok: false; reason: string } {
+  const item = flow.workItems.find((w) => w.id === workItemId);
+  const board = flow.boards.find((b) => b.id === item?.boardId);
+  if (item === undefined || board === undefined) return { ok: false, reason: "No such Work Item" };
+  if (item.archived) return { ok: false, reason: "An Archived Work Item cannot be changed" };
+  const decision = permits(rights, actor, { kind: "contribute", organizationId: board.organizationId });
+  if (!decision.allowed) return { ok: false, reason: decision.reason };
+  return { item, board };
+}
+
+function replaceWorkItem(flow: Flow, item: WorkItem): Flow {
+  return { ...flow, workItems: flow.workItems.map((w) => (w.id === item.id ? item : w)) };
+}
+
+function editWorkItem(
+  rights: Rights,
+  flow: Flow,
+  stamp: Stamp,
+  command: Extract<FlowCommand, { kind: "editWorkItem" }>,
+): FlowOutcome {
+  const found = contributable(rights, flow, stamp.actor, command.workItemId);
+  if ("ok" in found) return found;
+  const { item } = found;
+  const title = command.title?.trim();
+  if (title === "") return { ok: false, reason: "A Work Item needs a title" };
+
+  const edited = { ...item, title: title ?? item.title, description: command.description ?? item.description };
+  return {
+    ok: true,
+    flow: replaceWorkItem(flow, edited),
+    history: [
+      {
+        ...stamp,
+        kind: "workItemEdited",
+        workItemId: item.id,
+        ...(edited.title === item.title ? {} : { title: { from: item.title, to: edited.title } }),
+        ...(edited.description === item.description ? {} : { description: { from: item.description, to: edited.description } }),
+      },
+    ],
+  };
+}
+
+function changeOwner(
+  rights: Rights,
+  flow: Flow,
+  stamp: Stamp,
+  command: Extract<FlowCommand, { kind: "addOwner" | "removeOwner" }>,
+): FlowOutcome {
+  const found = contributable(rights, flow, stamp.actor, command.workItemId);
+  if ("ok" in found) return found;
+  const { item } = found;
+  const isOwner = item.owners.includes(command.memberId);
+
+  if (command.kind === "addOwner") {
+    if (!rights.grants.some((g) => g.memberId === command.memberId)) return { ok: false, reason: "Only a Member can be an Owner" };
+    if (isOwner) return { ok: false, reason: "Already an Owner of this Work Item" };
+    return {
+      ok: true,
+      flow: replaceWorkItem(flow, { ...item, owners: [...item.owners, command.memberId] }),
+      history: [{ ...stamp, kind: "ownerAdded", workItemId: item.id, memberId: command.memberId }],
+    };
+  }
+  if (!isOwner) return { ok: false, reason: "Not an Owner of this Work Item" };
+  return {
+    ok: true,
+    flow: replaceWorkItem(flow, { ...item, owners: item.owners.filter((m) => m !== command.memberId) }),
+    history: [{ ...stamp, kind: "ownerRemoved", workItemId: item.id, memberId: command.memberId }],
   };
 }
 

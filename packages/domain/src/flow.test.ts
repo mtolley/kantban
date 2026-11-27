@@ -59,9 +59,9 @@ const flow: Flow = {
     },
   ],
   workItems: [
-    { id: "triage", boardId: "programme", columnId: "backlog", parentId: null, archived: false, rank: "b" },
-    { id: "mri-1", boardId: "mri-board", columnId: "mri-todo", parentId: "triage", archived: false, rank: "c" },
-    { id: "ct-1", boardId: "ct-board", columnId: "ct-todo", parentId: "triage", archived: false, rank: "d" },
+    { id: "triage", boardId: "programme", columnId: "backlog", parentId: null, archived: false, rank: "b", title: "Work", description: "", owners: [] },
+    { id: "mri-1", boardId: "mri-board", columnId: "mri-todo", parentId: "triage", archived: false, rank: "c", title: "Work", description: "", owners: [] },
+    { id: "ct-1", boardId: "ct-board", columnId: "ct-todo", parentId: "triage", archived: false, rank: "d", title: "Work", description: "", owners: [] },
   ],
 };
 
@@ -168,7 +168,7 @@ describe("Adding Work Items", () => {
     { kind: "moveWorkItem", workItemId: "mri-1", columnId: "mri-done" },
     { kind: "moveWorkItem", workItemId: "ct-1", columnId: "ct-done" },
   );
-  const addMri2 = { kind: "addWorkItem", workItemId: "mri-2", columnId: "mri-todo", parentId: "triage" } as const;
+  const addMri2 = { kind: "addWorkItem", title: "Work", workItemId: "mri-2", columnId: "mri-todo", parentId: "triage" } as const;
 
   test("adding a child to a Done parent Reopens it", () => {
     expect(stateOf(run(finished, addMri2), "triage")).toBe("In Progress");
@@ -186,7 +186,7 @@ describe("Adding Work Items", () => {
 
   test("a parent must be at the Level directly above", () => {
     expect(
-      executeWith(rights, flow, "alice", { kind: "addWorkItem", workItemId: "x", columnId: "mri-todo", parentId: "mri-1" }, at),
+      executeWith(rights, flow, "alice", { kind: "addWorkItem", title: "Work", workItemId: "x", columnId: "mri-todo", parentId: "mri-1" }, at),
     ).toMatchObject({ ok: false, reason: expect.stringMatching(/Level directly above/) });
   });
 
@@ -202,7 +202,7 @@ describe("Adding Work Items", () => {
     };
     const withItOrganization: Rights = { ...rights, organizations: [...rights.organizations, { id: "it", parentId: "root" }] };
     expect(
-      executeWith(withItOrganization, withHospitalIt, "alice", { kind: "addWorkItem", workItemId: "x", columnId: "it-todo", parentId: "triage" }, at),
+      executeWith(withItOrganization, withHospitalIt, "alice", { kind: "addWorkItem", title: "Work", workItemId: "x", columnId: "it-todo", parentId: "triage" }, at),
     ).toMatchObject({ ok: false, reason: expect.stringMatching(/same Level Scheme/) });
   });
 });
@@ -214,7 +214,7 @@ describe("Re-parenting Work Items", () => {
       ...flow,
       workItems: [
         ...flow.workItems,
-        { id: "reporting", boardId: "programme", columnId: "backlog", parentId: null, archived: false, rank: "e" },
+        { id: "reporting", boardId: "programme", columnId: "backlog", parentId: null, archived: false, rank: "e", title: "Work", description: "", owners: [] },
       ],
     },
     { kind: "moveWorkItem", workItemId: "mri-1", columnId: "mri-done" },
@@ -340,7 +340,7 @@ describe("Deeper hierarchies", () => {
         },
       ],
       workItems: [
-        { id: "imaging-strategy", boardId: "portfolio-board", columnId: "p-funnel", parentId: null, archived: false, rank: "f" },
+        { id: "imaging-strategy", boardId: "portfolio-board", columnId: "p-funnel", parentId: null, archived: false, rank: "f", title: "Work", description: "", owners: [] },
         ...flow.workItems.map((w) => (w.id === "triage" ? { ...w, parentId: "imaging-strategy" } : w)),
       ],
     };
@@ -354,7 +354,7 @@ describe("Linking across Organizations", () => {
     ...rights,
     grants: [{ id: "g-bob", memberId: "bob", organizationId: "mri", role: "Contributor", delegable: false }, ...extra],
   });
-  const addUnderTriage = { kind: "addWorkItem", workItemId: "mri-2", columnId: "mri-todo", parentId: "triage" } as const;
+  const addUnderTriage = { kind: "addWorkItem", title: "Work", workItemId: "mri-2", columnId: "mri-todo", parentId: "triage" } as const;
 
   test("giving a Work Item a parent requires at least Viewer on the parent's Organization", () => {
     expect(executeWith(mriContributor(), flow, "bob", addUnderTriage, at)).toMatchObject({ ok: false });

@@ -29,9 +29,9 @@ const start: Snapshot = {
       { id: "ct", organizationId: "ct", name: "Board", levelId: "story", columns: columns("ct") },
     ],
     workItems: [
-      { id: "triage", boardId: "programme", columnId: "programme-todo", parentId: null, archived: false, rank: "b" },
-      { id: "mri-1", boardId: "mri", columnId: "mri-todo", parentId: "triage", archived: false, rank: "c" },
-      { id: "ct-1", boardId: "ct", columnId: "ct-todo", parentId: "triage", archived: false, rank: "d" },
+      { id: "triage", boardId: "programme", columnId: "programme-todo", parentId: null, archived: false, rank: "b", title: "Work", description: "", owners: [] },
+      { id: "mri-1", boardId: "mri", columnId: "mri-todo", parentId: "triage", archived: false, rank: "c", title: "Work", description: "", owners: [] },
+      { id: "ct-1", boardId: "ct", columnId: "ct-todo", parentId: "triage", archived: false, rank: "d", title: "Work", description: "", owners: [] },
     ],
   },
 };
@@ -123,7 +123,7 @@ describe("Work Item metrics", () => {
 });
 
 describe("Board metrics", () => {
-  const add = (workItemId: string, columnId: string): Command => ({ kind: "addWorkItem", workItemId, columnId, parentId: null });
+  const add = (workItemId: string, columnId: string): Command => ({ kind: "addWorkItem", title: "Work", workItemId, columnId, parentId: null });
   const week1 = [day(0), day(7)] as const;
   const week2 = [day(7), day(14)] as const;
 
