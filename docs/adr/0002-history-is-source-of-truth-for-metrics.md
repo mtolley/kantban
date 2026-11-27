@@ -1,0 +1,3 @@
+# History is the source of truth for audit and flow metrics
+
+Every change to an Organization, Work Item, Board or Grant is recorded as a permanent, unalterable History entry: who, what, when, and from what to what. That one History serves both the enterprise audit log and every flow metric (Throughput, Cycle Time, Work Item Age, Breaches, Reopens). We chose a single History over a separate audit log plus metric counters for three reasons. Metrics such as Cycle Time-with-Reopens can only be computed from transitions, not from current state. An enterprise auditor and a portfolio manager should never see two different versions of the past. And metrics can be redefined later and recomputed from History. History is never pruned during the prototype.

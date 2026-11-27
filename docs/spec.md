@@ -1,0 +1,45 @@
+# kantban prototype: domain rules
+
+Behavioural rules agreed during domain modeling. Terms are defined in [GLOSSARY.md](../GLOSSARY.md); significant trade-offs are recorded in [docs/adr](./adr).
+
+## Audience
+
+The primary user is the portfolio manager, looking at flow across many teams in a matrix enterprise. The product is self-hosted, one install per enterprise, written in TypeScript end to end.
+
+## Organizations and rights
+
+- An install has one Root Organization; every other Organization has exactly one parent.
+- A Grant on an Organization covers it and all its descendants, never its parent or siblings.
+- A Member can hold Grants on any number of Organizations.
+- Making a Grant requires a Delegable Grant, and can only give the granter's own Role or a lower one, within the granter's scope.
+- Revoking a Grant never revokes the Grants its holder made. History records who made each Grant.
+- Viewing: a Grant lets a Member see the Boards of that Organization and its descendants. Anyone who can see a Work Item can also see its directly linked parent and children (title, State, flow metrics), wherever they live.
+
+## Work and flow
+
+- Levels come from the Level Scheme of the nearest ancestor Organization that defines one, and descendants cannot change them.
+- A Work Item's parent must be at the next Level up in the same Level Scheme, and may be in any Organization.
+- Derived State of a Work Item with children: Done if all children are Done; In Progress if any child is In Progress or Done; otherwise Not Started. Adding a child to a Done parent Reopens it.
+- Work Items without children are moved by hand.
+- Each Board shows exactly one Level and belongs to exactly one Organization. An Organization may have many Boards.
+- Within a Column, Work Items are ordered by hand; the top item is the next to pull.
+- WIP Limits apply per Column and optionally per Board. They are soft: exceeding one is allowed and recorded as a Breach (ADR 0001).
+- A Dependency can link any two Work Items the creator can see. It shows on both Boards and rolls up to the dependent item's ancestors. It never blocks (ADR 0001).
+- Owners are informational only: no per-Member WIP Limits and no effect on rights.
+
+## Metrics
+
+Shown at every Level, computed from History (ADR 0002): Throughput, Cycle Time, Work Item Age, WIP, Breaches, Reopens, and Dependency count and age.
+
+## Change over time
+
+- **Moving an Organization**: allowed for a System Administrator or for someone who is Organization Administrator over both the old and new parent. Inherited Grants follow the new position automatically. Refused if the Organization's Level Scheme would change while any of its Work Items have parents in the old Level Scheme.
+- **Editing a Level Scheme**: a Level's display name can be changed at any time, and Levels can be added at the top or bottom. Inserting, removing or reordering Levels that are in use is not allowed.
+- **Re-parenting a Work Item**: allowed within its Level Scheme. The derived States of both the old and new parents update.
+- **Moving a Work Item to another Board**: allowed between Boards at the same Level. It lands in the first Column mapped to its current State and keeps its History.
+- **Archiving**: nothing is deleted. Archived items are hidden and excluded from metrics going forward. Archiving a parent detaches its children rather than archiving them.
+- **Leavers**: a Member disabled in the identity provider is detected at sign-in. Their Grants are revoked and they are removed as Owner from Work Items that are not Done.
+
+## Out of scope for the prototype
+
+AI agents as participants, Classes of Service, Flow Efficiency, provisioning sync from the identity provider, legal purge of History, and custom Roles.
