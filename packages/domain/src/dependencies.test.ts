@@ -27,10 +27,10 @@ const item = (id: string, boardId: string, columnId: string, parentId: string | 
 const start: Snapshot = {
   rights: {
     organizations: [
-      { id: "root", parentId: null },
-      { id: "mri", parentId: "root" },
-      { id: "ct", parentId: "root" },
-      { id: "finance", parentId: "root" },
+      { id: "root", parentId: null, name: "root" },
+      { id: "mri", parentId: "root", name: "mri" },
+      { id: "ct", parentId: "root", name: "ct" },
+      { id: "finance", parentId: "root", name: "finance" },
     ],
     grants: [
       { id: "g-carl-mri", memberId: "carl", organizationId: "mri", role: "Contributor", delegable: false },
@@ -40,7 +40,7 @@ const start: Snapshot = {
     accounts: [],
   },
   flow: {
-    levelSchemes: [{ id: "scheme", organizationId: "root", levels: ["initiative", "story"] }],
+    levelSchemes: [{ id: "scheme", organizationId: "root", levels: [{ id: "initiative", name: "initiative" }, { id: "story", name: "story" }] }],
     boards: [board("initiatives", "mri", "initiative"), board("mri", "mri"), board("ct", "ct"), board("fin", "finance")],
     workItems: [
       item("i1", "initiatives", "initiatives-doing"),

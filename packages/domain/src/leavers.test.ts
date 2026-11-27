@@ -17,9 +17,9 @@ const item = (id: string, columnId: string, owners: string[]) => ({
 const start: Snapshot = {
   rights: {
     organizations: [
-      { id: "root", parentId: null },
-      { id: "mri", parentId: "root" },
-      { id: "ct", parentId: "root" },
+      { id: "root", parentId: null, name: "root" },
+      { id: "mri", parentId: "root", name: "mri" },
+      { id: "ct", parentId: "root", name: "ct" },
     ],
     grants: [
       { id: "g-lee-mri", memberId: "lee", organizationId: "mri", role: "Contributor", delegable: false },
@@ -30,7 +30,7 @@ const start: Snapshot = {
     accounts: [],
   },
   flow: { dependencies: [],
-    levelSchemes: [{ id: "scheme", organizationId: "root", levels: ["story"] }],
+    levelSchemes: [{ id: "scheme", organizationId: "root", levels: [{ id: "story", name: "story" }] }],
     boards: [
       {
         id: "mri",

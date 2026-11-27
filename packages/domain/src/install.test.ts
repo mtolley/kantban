@@ -10,7 +10,7 @@ describe("Installing kantban", () => {
       installed.snapshot.rights.organizations,
       installed.snapshot.rights.accounts,
       permits(installed.snapshot.rights, "m-admin", { kind: "manageBoards", organizationId: "root" }),
-    ]).toEqual([[{ id: "root", parentId: null }], [{ memberId: "m-admin", username: "admin", disabled: false }], { allowed: true }]);
+    ]).toEqual([[{ id: "root", parentId: null, name: "Enterprise" }], [{ memberId: "m-admin", username: "admin", disabled: false }], { allowed: true }]);
   });
 
   test("the first administrator's username follows the same rule as every other", () => {

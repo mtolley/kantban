@@ -7,8 +7,8 @@ import { columnOf, execute, type Command, type HistoryEntry, type Snapshot } fro
 const empty: Snapshot = {
   rights: {
     organizations: [
-      { id: "root", parentId: null },
-      { id: "mri", parentId: "root" },
+      { id: "root", parentId: null, name: "root" },
+      { id: "mri", parentId: "root", name: "mri" },
     ],
     grants: [
       { id: "g-bea", memberId: "bea", organizationId: "mri", role: "Board Manager", delegable: false },
@@ -18,7 +18,7 @@ const empty: Snapshot = {
     accounts: [],
   },
   flow: { dependencies: [],
-    levelSchemes: [{ id: "scheme", organizationId: "root", levels: ["initiative", "story"] }],
+    levelSchemes: [{ id: "scheme", organizationId: "root", levels: [{ id: "initiative", name: "initiative" }, { id: "story", name: "story" }] }],
     boards: [],
     workItems: [],
   },

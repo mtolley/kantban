@@ -2,6 +2,7 @@ import { conflict, forbidden, invalid, notFound, type Refusal } from "./refusal.
 import { executeBoard, type BoardCommand, type BoardHistoryEntry, type BoardOutcome } from "./boards.ts";
 import { executeDependency, type DependencyCommand, type DependencyHistoryEntry, type DependencyOutcome } from "./dependencies.ts";
 import type { InstallHistoryEntry } from "./install.ts";
+import { executeLevel, type LevelCommand, type LevelHistoryEntry, type LevelOutcome } from "./levels.ts";
 import { executeMember, type MemberCommand, type MemberHistoryEntry } from "./members.ts";
 import { breachesBetween, type BreachHistoryEntry } from "./wip.ts";
 import { executeFlow, levelOf, type Flow, type FlowCommand, type FlowHistoryEntry, type FlowOutcome, type Stamp } from "./flow.ts";
@@ -19,13 +20,14 @@ import {
 /** Everything the domain decides over: who may do what, and the work itself. */
 export type Snapshot = { rights: Rights; flow: Flow };
 
-export type Command = RightsCommand | FlowCommand | BoardCommand | MemberCommand | DependencyCommand;
+export type Command = RightsCommand | FlowCommand | BoardCommand | MemberCommand | DependencyCommand | LevelCommand;
 
 export type RightsHistoryEntry = Stamp &
   (
     | { kind: "grantMade"; grantId: GrantId; memberId: MemberId; organizationId: OrganizationId; role: Role; delegable: boolean }
     | { kind: "grantRevoked"; grantId: GrantId; memberId: MemberId; organizationId: OrganizationId; role: Role; delegable: boolean }
-    | { kind: "organizationCreated"; organizationId: OrganizationId; parentId: OrganizationId }
+    | { kind: "organizationCreated"; organizationId: OrganizationId; parentId: OrganizationId; name: string }
+    | { kind: "organizationRenamed"; organizationId: OrganizationId; from: string; to: string }
     | { kind: "organizationMoved"; organizationId: OrganizationId; from: OrganizationId; to: OrganizationId }
     | { kind: "localAccountCreated"; memberId: MemberId; username: string }
     | { kind: "localAccountReset"; memberId: MemberId }
@@ -39,7 +41,8 @@ export type HistoryEntry =
   | BreachHistoryEntry
   | MemberHistoryEntry
   | DependencyHistoryEntry
-  | InstallHistoryEntry;
+  | InstallHistoryEntry
+  | LevelHistoryEntry;
 
 export type Outcome = { ok: true; snapshot: Snapshot; history: HistoryEntry[] } | Refusal;
 
@@ -61,7 +64,12 @@ function apply(snapshot: Snapshot, actor: MemberId, command: Command, at: Date):
     case "moveOrganization":
     case "createLocalAccount":
     case "resetLocalAccount":
+    case "renameOrganization":
       return applyRights(snapshot, actor, command, at);
+    case "defineLevelScheme":
+    case "renameLevel":
+    case "addLevel":
+      return withFlow(snapshot, executeLevel(snapshot.rights, snapshot.flow, { at, actor }, command));
     case "addDependency":
     case "removeDependency":
       return withFlow(snapshot, executeDependency(snapshot, { at, actor }, command));
@@ -105,7 +113,7 @@ function applyRights(snapshot: Snapshot, actor: MemberId, command: RightsCommand
   };
 }
 
-function withFlow(snapshot: Snapshot, result: BoardOutcome | FlowOutcome | DependencyOutcome): Outcome {
+function withFlow(snapshot: Snapshot, result: BoardOutcome | FlowOutcome | DependencyOutcome | LevelOutcome): Outcome {
   return result.ok ? { ok: true, snapshot: { ...snapshot, flow: result.flow }, history: result.history } : result;
 }
 
@@ -158,7 +166,11 @@ function rightsHistory(before: Rights, command: RightsCommand, stamp: Stamp): Ri
       return [{ ...stamp, kind: "grantRevoked", grantId: id, memberId, organizationId, role, delegable }];
     }
     case "createOrganization":
-      return [{ ...stamp, kind: "organizationCreated", organizationId: command.organizationId, parentId: command.parentId }];
+      return [{ ...stamp, kind: "organizationCreated", organizationId: command.organizationId, parentId: command.parentId, name: command.name.trim() }];
+    case "renameOrganization": {
+      const from = before.organizations.find((o) => o.id === command.organizationId)?.name ?? "";
+      return [{ ...stamp, kind: "organizationRenamed", organizationId: command.organizationId, from, to: command.name.trim() }];
+    }
     case "moveOrganization": {
       const from = before.organizations.find((o) => o.id === command.organizationId)?.parentId;
       if (from === undefined || from === null) return [];

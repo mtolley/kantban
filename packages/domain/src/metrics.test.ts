@@ -13,17 +13,17 @@ const columns = (boardId: string) => [
 const start: Snapshot = {
   rights: {
     organizations: [
-      { id: "root", parentId: null },
-      { id: "imaging", parentId: "root" },
-      { id: "mri", parentId: "root" },
-      { id: "ct", parentId: "root" },
+      { id: "root", parentId: null, name: "root" },
+      { id: "imaging", parentId: "root", name: "imaging" },
+      { id: "mri", parentId: "root", name: "mri" },
+      { id: "ct", parentId: "root", name: "ct" },
     ],
     grants: [{ id: "g-alice", memberId: "alice", organizationId: "root", role: "Board Manager", delegable: false }],
     systemAdministrators: [],
     accounts: [],
   },
   flow: { dependencies: [],
-    levelSchemes: [{ id: "scheme", organizationId: "root", levels: ["initiative", "story"] }],
+    levelSchemes: [{ id: "scheme", organizationId: "root", levels: [{ id: "initiative", name: "initiative" }, { id: "story", name: "story" }] }],
     boards: [
       { id: "programme", organizationId: "imaging", name: "Board", levelId: "initiative", columns: columns("programme") },
       { id: "mri", organizationId: "mri", name: "Board", levelId: "story", columns: columns("mri") },

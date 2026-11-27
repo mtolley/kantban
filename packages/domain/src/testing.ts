@@ -11,11 +11,11 @@ import { SYSTEM, execute, type Command, type Snapshot, type State } from "./inde
 // ├── b
 // └── c (its own Level Scheme M1 → M2)
 export const ORGANIZATIONS = [
-  { id: "root", parentId: null },
-  { id: "a", parentId: "root" },
-  { id: "a1", parentId: "a" },
-  { id: "b", parentId: "root" },
-  { id: "c", parentId: "root" },
+  { id: "root", parentId: null, name: "root" },
+  { id: "a", parentId: "root", name: "a" },
+  { id: "a1", parentId: "a", name: "a1" },
+  { id: "b", parentId: "root", name: "b" },
+  { id: "c", parentId: "root", name: "c" },
 ];
 const LEVELS: Record<string, string[]> = { root: ["L1", "L2", "L3"], c: ["M1", "M2"] };
 const BOARD_SPECS = [
@@ -56,7 +56,11 @@ export const base: Snapshot = {
     ],
   },
   flow: {
-    levelSchemes: Object.entries(LEVELS).map(([organizationId, levels]) => ({ id: `scheme-${organizationId}`, organizationId, levels })),
+    levelSchemes: Object.entries(LEVELS).map(([organizationId, levels]) => ({
+      id: `scheme-${organizationId}`,
+      organizationId,
+      levels: levels.map((id) => ({ id, name: id })),
+    })),
     boards: BOARD_SPECS.map((b) => ({
       id: b.id,
       name: b.id,
@@ -123,7 +127,26 @@ export const command: fc.Arbitrary<Command> = fc.oneof(
     delegable: fc.boolean(),
   }),
   fc.record({ kind: fc.constant("revoke" as const), grantId: fc.constantFrom("g-alice", "g-bob", "g-carol", "g-new") }),
-  fc.record({ kind: fc.constant("createOrganization" as const), organizationId: pick(ORGANIZATION_IDS), parentId: pick(ORGANIZATION_IDS) }),
+  fc.record({
+    kind: fc.constant("createOrganization" as const),
+    organizationId: pick(ORGANIZATION_IDS),
+    parentId: pick(ORGANIZATION_IDS),
+    name: fc.constantFrom("New", " "),
+  }),
+  fc.record({ kind: fc.constant("renameOrganization" as const), organizationId: pick(ORGANIZATION_IDS), name: fc.constantFrom("Renamed", "") }),
+  fc.record({
+    kind: fc.constant("defineLevelScheme" as const),
+    levelSchemeId: fc.constantFrom("scheme-new", "scheme-root"),
+    organizationId: pick(ORGANIZATION_IDS),
+    levels: fc.constantFrom<{ id: string; name: string }[]>([{ id: "N1", name: "New" }], [], [{ id: "L1", name: "Clash" }]),
+  }),
+  fc.record({ kind: fc.constant("renameLevel" as const), levelId: fc.constantFrom("L1", "M2", "nope"), name: fc.constantFrom("Renamed", " ") }),
+  fc.record({
+    kind: fc.constant("addLevel" as const),
+    levelSchemeId: fc.constantFrom("scheme-root", "scheme-c", "nope"),
+    level: fc.constantFrom({ id: "X1", name: "Extra" }, { id: "L2", name: "Clash" }),
+    position: fc.constantFrom("top" as const, "bottom" as const),
+  }),
   fc.record({ kind: fc.constant("moveOrganization" as const), organizationId: pick(ORGANIZATION_IDS), newParentId: pick(ORGANIZATION_IDS) }),
   fc.record({ kind: fc.constant("offboardMember" as const), memberId: pick(MEMBERS), trigger: fc.constant("test") }),
   fc.record({

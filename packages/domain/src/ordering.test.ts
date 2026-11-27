@@ -14,9 +14,9 @@ const columns = (boardId: string) => [
 const start: Snapshot = {
   rights: {
     organizations: [
-      { id: "root", parentId: null },
-      { id: "imaging", parentId: "root" },
-      { id: "mri", parentId: "root" },
+      { id: "root", parentId: null, name: "root" },
+      { id: "imaging", parentId: "root", name: "imaging" },
+      { id: "mri", parentId: "root", name: "mri" },
     ],
     grants: [
       { id: "g-carl", memberId: "carl", organizationId: "root", role: "Board Manager", delegable: false },
@@ -26,7 +26,7 @@ const start: Snapshot = {
     accounts: [],
   },
   flow: { dependencies: [],
-    levelSchemes: [{ id: "scheme", organizationId: "root", levels: ["initiative", "story"] }],
+    levelSchemes: [{ id: "scheme", organizationId: "root", levels: [{ id: "initiative", name: "initiative" }, { id: "story", name: "story" }] }],
     boards: [
       { id: "programme", name: "Programme", organizationId: "imaging", levelId: "initiative", columns: columns("programme") },
       { id: "mri", name: "MRI", organizationId: "mri", levelId: "story", columns: columns("mri") },

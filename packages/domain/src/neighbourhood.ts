@@ -49,6 +49,11 @@ export function planFor(command: Command): LoadStep[] {
     case "createOrganization":
     case "createLocalAccount":
     case "resetLocalAccount":
+    case "renameOrganization":
+    // Level Schemes are always loaded whole.
+    case "defineLevelScheme":
+    case "renameLevel":
+    case "addLevel":
       return [];
     case "moveOrganization":
       return [{ op: "subtreeWithLinks", organizationId: command.organizationId }];

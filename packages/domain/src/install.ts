@@ -12,7 +12,11 @@ export type InstallHistoryEntry = {
 
 /** A brand-new enterprise: a Root Organization and one System Administrator with a Local Account. */
 export function install(
-  { rootOrganizationId, administrator }: { rootOrganizationId: OrganizationId; administrator: { memberId: MemberId; username: string } },
+  {
+    rootOrganizationId,
+    rootName = "Enterprise",
+    administrator,
+  }: { rootOrganizationId: OrganizationId; rootName?: string; administrator: { memberId: MemberId; username: string } },
   at: Date,
 ): { snapshot: Snapshot; history: InstallHistoryEntry[] } {
   if (!isValidUsername(administrator.username)) {
@@ -21,7 +25,7 @@ export function install(
   return {
     snapshot: {
       rights: {
-        organizations: [{ id: rootOrganizationId, parentId: null }],
+        organizations: [{ id: rootOrganizationId, parentId: null, name: rootName }],
         grants: [],
         systemAdministrators: [administrator.memberId],
         accounts: [{ ...administrator, disabled: false }],

@@ -5,9 +5,9 @@ import { SYSTEM, execute, permits, type Command, type Snapshot } from "./index.t
 const start: Snapshot = {
   rights: {
     organizations: [
-      { id: "root", parentId: null },
-      { id: "medical", parentId: "root" },
-      { id: "mri", parentId: "medical" },
+      { id: "root", parentId: null, name: "root" },
+      { id: "medical", parentId: "root", name: "medical" },
+      { id: "mri", parentId: "medical", name: "mri" },
     ],
     grants: [
       { id: "g-dana", memberId: "dana", organizationId: "mri", role: "Organization Administrator", delegable: true },

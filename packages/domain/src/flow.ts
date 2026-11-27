@@ -12,7 +12,8 @@ export type WorkItemId = string;
 export type DependencyId = string;
 
 export type Flow = {
-  levelSchemes: { id: string; organizationId: OrganizationId; levels: LevelId[] }[];
+  /** Levels top first; each has a stable id that Boards refer to, and a display name such as "Initiative". */
+  levelSchemes: { id: string; organizationId: OrganizationId; levels: { id: LevelId; name: string }[] }[];
   boards: {
     id: BoardId;
     name: string;
@@ -456,7 +457,7 @@ export function levelOf(rights: Rights, flow: Flow, board: Board): { schemeId: s
   while (organizationId !== null) {
     const scheme = flow.levelSchemes.find((s) => s.organizationId === organizationId);
     if (scheme !== undefined) {
-      const index = scheme.levels.indexOf(board.levelId);
+      const index = scheme.levels.findIndex((l) => l.id === board.levelId);
       return index === -1 ? undefined : { schemeId: scheme.id, index };
     }
     organizationId = rights.organizations.find((o) => o.id === organizationId)?.parentId ?? null;

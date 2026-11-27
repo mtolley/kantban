@@ -6,8 +6,8 @@ import { execute, type Command, type HistoryEntry, type Snapshot } from "./index
 const start: Snapshot = {
   rights: {
     organizations: [
-      { id: "root", parentId: null },
-      { id: "mri", parentId: "root" },
+      { id: "root", parentId: null, name: "root" },
+      { id: "mri", parentId: "root", name: "mri" },
     ],
     grants: [
       { id: "g-carl", memberId: "carl", organizationId: "mri", role: "Contributor", delegable: false },
@@ -17,7 +17,7 @@ const start: Snapshot = {
     accounts: [],
   },
   flow: { dependencies: [],
-    levelSchemes: [{ id: "scheme", organizationId: "root", levels: ["story"] }],
+    levelSchemes: [{ id: "scheme", organizationId: "root", levels: [{ id: "story", name: "story" }] }],
     boards: [
       {
         id: "mri",

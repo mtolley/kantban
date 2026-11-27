@@ -5,8 +5,8 @@ import { execute, type Command, type Snapshot } from "./index.ts";
 const start: Snapshot = {
   rights: {
     organizations: [
-      { id: "root", parentId: null },
-      { id: "mri", parentId: "root" },
+      { id: "root", parentId: null, name: "root" },
+      { id: "mri", parentId: "root", name: "mri" },
     ],
     grants: [
       { id: "g-carl", memberId: "carl", organizationId: "mri", role: "Contributor", delegable: false },
@@ -16,7 +16,7 @@ const start: Snapshot = {
     accounts: [],
   },
   flow: {
-    levelSchemes: [{ id: "scheme", organizationId: "root", levels: ["initiative", "story"] }],
+    levelSchemes: [{ id: "scheme", organizationId: "root", levels: [{ id: "initiative", name: "initiative" }, { id: "story", name: "story" }] }],
     boards: [
       {
         id: "mri",

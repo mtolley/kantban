@@ -13,7 +13,7 @@ export const SYSTEM: MemberId = "system";
 export type Role = "Viewer" | "Contributor" | "Board Manager" | "Organization Administrator";
 
 export type Rights = {
-  organizations: { id: OrganizationId; parentId: OrganizationId | null }[];
+  organizations: { id: OrganizationId; parentId: OrganizationId | null; name: string }[];
   grants: {
     id: GrantId;
     memberId: MemberId;
@@ -30,6 +30,8 @@ export type Request =
   | { kind: "view"; organizationId: OrganizationId }
   | { kind: "contribute"; organizationId: OrganizationId }
   | { kind: "manageBoards"; organizationId: OrganizationId }
+  /** Organization Administrator over an Organization: renaming it, defining its Level Scheme. */
+  | { kind: "administer"; organizationId: OrganizationId }
   | { kind: "grant"; memberId: MemberId; organizationId: OrganizationId; role: Role; delegable: boolean }
   | { kind: "revoke"; grantId: GrantId }
   | { kind: "createOrganization"; parentId: OrganizationId }
@@ -50,7 +52,8 @@ export type RightsCommand =
   | Extract<Request, { kind: "resetLocalAccount" }>
   | (Extract<Request, { kind: "grant" }> & { grantId: GrantId })
   | Extract<Request, { kind: "revoke" }>
-  | (Extract<Request, { kind: "createOrganization" }> & { organizationId: OrganizationId })
+  | (Extract<Request, { kind: "createOrganization" }> & { organizationId: OrganizationId; name: string })
+  | { kind: "renameOrganization"; organizationId: OrganizationId; name: string }
   | Extract<Request, { kind: "moveOrganization" }>;
 
 export type RightsOutcome = { ok: true; rights: Rights } | Refusal;
@@ -87,6 +90,8 @@ function requirementsFor(rights: Rights, request: Request): Requirements {
       return [{ organizationId: request.organizationId, role: "Contributor", delegable: false }];
     case "manageBoards":
       return [{ organizationId: request.organizationId, role: "Board Manager", delegable: false }];
+    case "administer":
+      return [administer(request.organizationId)];
     case "grant":
       // No escalation: you can only Grant a Role you hold, within your scope, and only if Delegable.
       return [{ organizationId: request.organizationId, role: request.role, delegable: true }];
@@ -193,7 +198,12 @@ function integrityViolation(rights: Rights, command: RightsCommand): Refusal | u
     case "resetLocalAccount":
       if (!rights.accounts.some((a) => a.memberId === command.memberId)) return notFound("That Member has no Local Account");
       return undefined;
+    case "renameOrganization":
+      if (!organizationExists(command.organizationId)) return notFound("No such Organization");
+      if (command.name.trim() === "") return invalid("An Organization needs a name");
+      return undefined;
     case "createOrganization":
+      if (command.name.trim() === "") return invalid("An Organization needs a name");
       if (organizationExists(command.organizationId)) return conflict("An Organization with this identity already exists");
       if (!organizationExists(command.parentId)) return notFound("No such parent Organization");
       return undefined;
@@ -208,7 +218,13 @@ export function executeRights(rights: Rights, actor: MemberId, command: RightsCo
   const violation = integrityViolation(rights, command);
   if (violation !== undefined) return violation;
   // Creating a Local Account takes exactly the authority of making its first Grant.
-  const decision = permits(rights, actor, command.kind === "createLocalAccount" ? { ...command, kind: "grant" } : command);
+  const request: Request =
+    command.kind === "createLocalAccount"
+      ? { ...command, kind: "grant" }
+      : command.kind === "renameOrganization"
+        ? { kind: "administer", organizationId: command.organizationId }
+        : command;
+  const decision = permits(rights, actor, request);
   if (!decision.allowed) return { ok: false, reason: decision.reason, refusal: decision.refusal };
   switch (command.kind) {
     case "createLocalAccount": {
@@ -225,6 +241,14 @@ export function executeRights(rights: Rights, actor: MemberId, command: RightsCo
     case "resetLocalAccount":
       // The new password is the server's concern; the domain decides only whether the reset is allowed.
       return { ok: true, rights };
+    case "renameOrganization":
+      return {
+        ok: true,
+        rights: {
+          ...rights,
+          organizations: rights.organizations.map((o) => (o.id === command.organizationId ? { ...o, name: command.name.trim() } : o)),
+        },
+      };
     case "grant": {
       const { grantId, memberId, organizationId, role, delegable } = command;
       return {
@@ -240,7 +264,7 @@ export function executeRights(rights: Rights, actor: MemberId, command: RightsCo
         ok: true,
         rights: {
           ...rights,
-          organizations: [...rights.organizations, { id: command.organizationId, parentId: command.parentId }],
+          organizations: [...rights.organizations, { id: command.organizationId, parentId: command.parentId, name: command.name.trim() }],
         },
       };
     case "moveOrganization":

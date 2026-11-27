@@ -12,11 +12,11 @@ const executeAs = (rights: Rights, actor: string, command: Command) => execute({
 // │   └── CT
 // └── Finance
 const organizations: Rights["organizations"] = [
-  { id: "root", parentId: null },
-  { id: "medical", parentId: "root" },
-  { id: "mri", parentId: "medical" },
-  { id: "ct", parentId: "medical" },
-  { id: "finance", parentId: "root" },
+  { id: "root", parentId: null, name: "root" },
+  { id: "medical", parentId: "root", name: "medical" },
+  { id: "mri", parentId: "medical", name: "mri" },
+  { id: "ct", parentId: "medical", name: "ct" },
+  { id: "finance", parentId: "root", name: "finance" },
 ];
 
 describe("Grant scope", () => {
@@ -187,7 +187,7 @@ describe("Creating Organizations", () => {
     systemAdministrators: [],
     accounts: [],
   };
-  const createRadiology = { kind: "createOrganization", organizationId: "radiology", parentId: "medical" } as const;
+  const createRadiology = { kind: "createOrganization", organizationId: "radiology", parentId: "medical", name: "radiology" } as const;
 
   test("an Organization Administrator's Grant covers a sub-Organization they create", () => {
     const after = run(start, ["alice", createRadiology]);
@@ -201,7 +201,7 @@ describe("Creating Organizations", () => {
 
 describe("Moving Organizations", () => {
   const start: Rights = {
-    organizations: [...organizations, { id: "diagnostics", parentId: "root" }],
+    organizations: [...organizations, { id: "diagnostics", parentId: "root", name: "diagnostics" }],
     grants: [
       { id: "g-alice", memberId: "alice", organizationId: "medical", role: "Organization Administrator", delegable: false },
       { id: "g-dee", memberId: "dee", organizationId: "diagnostics", role: "Organization Administrator", delegable: false },
@@ -308,11 +308,11 @@ describe("Integrity", () => {
   });
 
   test("an Organization cannot reuse an existing Organization's identity", () => {
-    expect(executeAs(rights, "sam", { kind: "createOrganization", organizationId: "ct", parentId: "finance" })).toMatchObject({ ok: false });
+    expect(executeAs(rights, "sam", { kind: "createOrganization", organizationId: "ct", parentId: "finance", name: "ct" })).toMatchObject({ ok: false });
   });
 
   test("an Organization cannot be created under a parent that does not exist", () => {
-    expect(executeAs(rights, "sam", { kind: "createOrganization", organizationId: "new", parentId: "nowhere" })).toMatchObject({ ok: false });
+    expect(executeAs(rights, "sam", { kind: "createOrganization", organizationId: "new", parentId: "nowhere", name: "new" })).toMatchObject({ ok: false });
   });
 
   test("an Organization cannot be moved under a parent that does not exist", () => {
@@ -345,7 +345,7 @@ describe("History of rights changes", () => {
   });
 
   test("creating an Organization is recorded", () => {
-    expect(executeAs(start, "sam", { kind: "createOrganization", organizationId: "radiology", parentId: "medical" })).toMatchObject({
+    expect(executeAs(start, "sam", { kind: "createOrganization", organizationId: "radiology", parentId: "medical", name: "radiology" })).toMatchObject({
       ok: true,
       history: [{ at, actor: "sam", kind: "organizationCreated", organizationId: "radiology", parentId: "medical" }],
     });

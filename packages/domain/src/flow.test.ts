@@ -11,10 +11,10 @@ const executeWith = (rights: Rights, flow: Flow, actor: string, command: Command
 // └── CT       — CT Board (Stories)
 const rights: Rights = {
   organizations: [
-    { id: "root", parentId: null },
-    { id: "imaging", parentId: "root" },
-    { id: "mri", parentId: "root" },
-    { id: "ct", parentId: "root" },
+    { id: "root", parentId: null, name: "root" },
+    { id: "imaging", parentId: "root", name: "imaging" },
+    { id: "mri", parentId: "root", name: "mri" },
+    { id: "ct", parentId: "root", name: "ct" },
   ],
   grants: [{ id: "g-alice", memberId: "alice", organizationId: "root", role: "Contributor", delegable: false }],
   systemAdministrators: [],
@@ -22,7 +22,7 @@ const rights: Rights = {
 };
 
 const flow: Flow = { dependencies: [],
-  levelSchemes: [{ id: "scheme", organizationId: "root", levels: ["initiative", "story"] }],
+  levelSchemes: [{ id: "scheme", organizationId: "root", levels: [{ id: "initiative", name: "initiative" }, { id: "story", name: "story" }] }],
   boards: [
     {
       id: "programme",
@@ -195,13 +195,13 @@ describe("Adding Work Items", () => {
     // Hospital IT defines its own Level Scheme, so its Tasks cannot roll up into Root's Initiatives.
     const withHospitalIt: Flow = {
       ...flow,
-      levelSchemes: [...flow.levelSchemes, { id: "it-scheme", organizationId: "it", levels: ["epic", "task"] }],
+      levelSchemes: [...flow.levelSchemes, { id: "it-scheme", organizationId: "it", levels: [{ id: "epic", name: "epic" }, { id: "task", name: "task" }] }],
       boards: [
         ...flow.boards,
         { id: "it-board", organizationId: "it", name: "Board", levelId: "task", columns: [{ id: "it-todo", name: "it-todo", state: "Not Started" }] },
       ],
     };
-    const withItOrganization: Rights = { ...rights, organizations: [...rights.organizations, { id: "it", parentId: "root" }] };
+    const withItOrganization: Rights = { ...rights, organizations: [...rights.organizations, { id: "it", parentId: "root", name: "it" }] };
     expect(
       executeWith(withItOrganization, withHospitalIt, "alice", { kind: "addWorkItem", title: "Work", workItemId: "x", columnId: "it-todo", parentId: "triage" }, at),
     ).toMatchObject({ ok: false, reason: expect.stringMatching(/same Level Scheme/) });
@@ -325,7 +325,7 @@ describe("Deeper hierarchies", () => {
     // Portfolio → Initiative → Story, with the Portfolio Board owned by Root.
     const threeLevels: Flow = {
       ...flow,
-      levelSchemes: [{ id: "scheme", organizationId: "root", levels: ["portfolio", "initiative", "story"] }],
+      levelSchemes: [{ id: "scheme", organizationId: "root", levels: [{ id: "portfolio", name: "portfolio" }, { id: "initiative", name: "initiative" }, { id: "story", name: "story" }] }],
       boards: [
         ...flow.boards,
         {
@@ -392,13 +392,13 @@ describe("Moving Organizations with linked Work Items", () => {
   // Hospital IT defines its own Level Scheme; Imaging inherits Root's.
   const withHospitalIt: Rights = {
     ...rights,
-    organizations: [...rights.organizations, { id: "hospital-it", parentId: "root" }],
+    organizations: [...rights.organizations, { id: "hospital-it", parentId: "root", name: "hospital-it" }],
     systemAdministrators: ["sam"],
     accounts: [],
   };
   const flowWithItScheme: Flow = {
     ...flow,
-    levelSchemes: [...flow.levelSchemes, { id: "it-scheme", organizationId: "hospital-it", levels: ["initiative", "story"] }],
+    levelSchemes: [...flow.levelSchemes, { id: "it-scheme", organizationId: "hospital-it", levels: [{ id: "initiative", name: "initiative" }, { id: "story", name: "story" }] }],
   };
   const moveMriTo = (newParentId: string) => ({ kind: "moveOrganization", organizationId: "mri", newParentId }) as const;
 
