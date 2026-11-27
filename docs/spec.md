@@ -15,7 +15,7 @@ The primary user is the portfolio manager, looking at flow across many teams in 
 - Revoking a Grant never revokes the Grants its holder made. History records who made each Grant.
 - Revoking a Grant takes the same authority as making it: a Delegable Grant covering its Organization at the same Role or higher.
 - Creating a sub-Organization requires Organization Administrator on its parent. Moving an Organization requires Organization Administrator (Delegable not needed) over both the old and new parent. Nobody, not even a System Administrator, can move the Root Organization or move an Organization beneath its own descendant.
-- Viewing: a Grant lets a Member see the Boards of that Organization and its descendants. Anyone who can see a Work Item can also see its directly linked parent and children (title, State, flow metrics), wherever they live.
+- Viewing: a Grant lets a Member see the Boards of that Organization and its descendants. That is **full** visibility of its Work Items. Anyone with full visibility of a Work Item also has **summary** visibility (title, State, flow metrics) of all its ancestors and all its descendants, at any depth and wherever they live, but not of the other children of those ancestors. Archived Work Items follow the same rules.
 
 ## Work and flow
 

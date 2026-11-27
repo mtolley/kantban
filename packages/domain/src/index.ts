@@ -4,3 +4,5 @@ export type { Flow, FlowCommand, State } from "./flow.ts";
 export { columnOf, parentOf, stateOf } from "./flow.ts";
 export type { Snapshot, Command, Outcome, HistoryEntry } from "./snapshot.ts";
 export { execute } from "./snapshot.ts";
+export type { Visibility } from "./visibility.ts";
+export { visibilityOf } from "./visibility.ts";
