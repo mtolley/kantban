@@ -340,3 +340,41 @@ describe("Deeper hierarchies", () => {
     expect(stateOf(after, "imaging-strategy")).toBe("In Progress");
   });
 });
+
+describe("Linking across Organizations", () => {
+  const mriContributor = (extra: Rights["grants"] = []): Rights => ({
+    ...rights,
+    grants: [{ id: "g-bob", memberId: "bob", organizationId: "mri", role: "Contributor", delegable: false }, ...extra],
+  });
+  const addUnderTriage = { kind: "addWorkItem", workItemId: "mri-2", columnId: "mri-todo", parentId: "triage" } as const;
+
+  test("giving a Work Item a parent requires at least Viewer on the parent's Organization", () => {
+    expect(executeFlow(mriContributor(), flow, "bob", addUnderTriage, at)).toMatchObject({ ok: false });
+  });
+
+  test("a Contributor who can see the parent's Organization can link to it", () => {
+    const canSeeImaging = mriContributor([{ id: "g-bob-view", memberId: "bob", organizationId: "imaging", role: "Viewer", delegable: false }]);
+    expect(executeFlow(canSeeImaging, flow, "bob", addUnderTriage, at)).toMatchObject({ ok: true });
+  });
+
+  test("re-parenting also requires at least Viewer on the new parent's Organization", () => {
+    const detached = run(flow, { kind: "reparentWorkItem", workItemId: "mri-1", parentId: null });
+    expect(
+      executeFlow(mriContributor(), detached, "bob", { kind: "reparentWorkItem", workItemId: "mri-1", parentId: "triage" }, at),
+    ).toMatchObject({ ok: false });
+  });
+});
+
+describe("Boards missing a Column for a State", () => {
+  test("a change is refused if a parent's derived State would have no Column on its Board", () => {
+    // Until Board configuration enforces a Column per State, a Board without a Done Column must not be silently left wrong.
+    const noDoneColumn: Flow = {
+      ...flow,
+      boards: flow.boards.map((b) => (b.id === "programme" ? { ...b, columns: b.columns.filter((c) => c.state !== "Done") } : b)),
+    };
+    const mriDone = run(noDoneColumn, { kind: "moveWorkItem", workItemId: "mri-1", columnId: "mri-done" });
+    expect(
+      executeFlow(rights, mriDone, "alice", { kind: "moveWorkItem", workItemId: "ct-1", columnId: "ct-done" }, at),
+    ).toMatchObject({ ok: false, reason: expect.stringMatching(/no Column for Done/) });
+  });
+});

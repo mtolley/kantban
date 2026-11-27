@@ -24,7 +24,8 @@ The primary user is the portfolio manager, looking at flow across many teams in 
 - Derived State of a Work Item with children: Done if all children are Done; In Progress if any child is In Progress or Done; otherwise Not Started. Adding a child to a Done parent Reopens it.
 - Work Items without children are moved by hand. Archived children are ignored: a Work Item whose children are all Archived is moved by hand again, from wherever it is.
 - When a Work Item's derived State changes, it moves to the first Column on its Board mapped to the new State. It can be dragged by hand between Columns of its current State, but never into a Column of a different State.
-- Moving, adding, re-parenting and archiving Work Items requires Contributor on the Board's Organization. The domain checks this itself.
+- Moving, adding, re-parenting and archiving Work Items requires Contributor on the Board's Organization; moving a Work Item to another Board requires it on both Boards' Organizations. Giving a Work Item a parent also requires at least Viewer on the parent's Organization. The domain checks all of this itself.
+- Every Board always has at least one Column for each State, so a derived State can always be shown.
 - Each Board shows exactly one Level and belongs to exactly one Organization. An Organization may have many Boards.
 - Within a Column, Work Items are ordered by hand; the top item is the next to pull.
 - WIP Limits apply per Column and optionally per Board. They are soft: exceeding one is allowed and recorded as a Breach (ADR 0001).
@@ -37,7 +38,7 @@ Shown at every Level, computed from History (ADR 0002): Throughput, Cycle Time, 
 
 ## Change over time
 
-- **Moving an Organization**: allowed for a System Administrator or for someone who is Organization Administrator over both the old and new parent. Inherited Grants follow the new position automatically. Refused if the Organization's Level Scheme would change while any of its Work Items have parents in the old Level Scheme.
+- **Moving an Organization**: allowed for a System Administrator or for someone who is Organization Administrator over both the old and new parent. Inherited Grants follow the new position automatically. Refused if the Level Scheme that applies to the moved Organization would change while any Work Item on its Boards (or its descendants' Boards) has a parent or child outside the moved subtree.
 - **Editing a Level Scheme**: a Level's display name can be changed at any time, and Levels can be added at the top or bottom. Inserting, removing or reordering Levels that are in use is not allowed.
 - **Re-parenting a Work Item**: allowed within its Level Scheme. The derived States of both the old and new parents update.
 - **Moving a Work Item to another Board**: allowed between Boards at the same Level. It lands in the first Column mapped to its current State and keeps its History.

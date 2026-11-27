@@ -102,6 +102,7 @@ function moveWorkItem(
 
   const moved = move(flow, command.workItemId, command.columnId, false, stamp);
   const rolled = rollUp(moved.flow, command.workItemId, stamp);
+  if (refused(rolled)) return rolled;
   return { ok: true, flow: rolled.flow, history: [...moved.history, ...rolled.history] };
 }
 
@@ -120,7 +121,7 @@ function addWorkItem(
   const decision = permits(rights, stamp.actor, { kind: "contribute", organizationId: board.organizationId });
   if (!decision.allowed) return { ok: false, reason: decision.reason };
   if (command.parentId !== null) {
-    const problem = parentProblem(rights, flow, board, command.parentId);
+    const problem = parentProblem(rights, flow, stamp.actor, board, command.parentId);
     if (problem !== undefined) return { ok: false, reason: problem };
   }
 
@@ -132,6 +133,7 @@ function addWorkItem(
     ],
   };
   const rolled = rollUp(added, command.workItemId, stamp);
+  if (refused(rolled)) return rolled;
   const entry: HistoryEntry = {
     ...stamp,
     kind: "workItemAdded",
@@ -153,7 +155,7 @@ function reparentWorkItem(
   const decision = permits(rights, stamp.actor, { kind: "contribute", organizationId: board.organizationId });
   if (!decision.allowed) return { ok: false, reason: decision.reason };
   if (command.parentId !== null) {
-    const problem = parentProblem(rights, flow, board, command.parentId);
+    const problem = parentProblem(rights, flow, stamp.actor, board, command.parentId);
     if (problem !== undefined) return { ok: false, reason: problem };
   }
 
@@ -161,9 +163,10 @@ function reparentWorkItem(
     ...flow,
     workItems: flow.workItems.map((w) => (w.id === item.id ? { ...w, parentId: command.parentId } : w)),
   };
-  const oldChain: Change =
-    item.parentId === null ? { flow: reparented, history: [] } : reDerive(reparented, item.parentId, stamp);
+  const oldChain = item.parentId === null ? { flow: reparented, history: [] } : reDerive(reparented, item.parentId, stamp);
+  if (refused(oldChain)) return oldChain;
   const newChain = rollUp(oldChain.flow, item.id, stamp);
+  if (refused(newChain)) return newChain;
   const entry: HistoryEntry = {
     ...stamp,
     kind: "workItemReparented",
@@ -196,6 +199,7 @@ function archiveWorkItem(
     ),
   };
   const rolled = rollUp(archived, item.id, stamp);
+  if (refused(rolled)) return rolled;
   const history: HistoryEntry[] = [
     { ...stamp, kind: "workItemArchived", workItemId: item.id },
     ...children.map(
@@ -238,11 +242,20 @@ function moveWorkItemToBoard(
 type Board = Flow["boards"][number];
 
 /** Why `parentId` cannot parent a Work Item on `childBoard`; undefined if it can. */
-function parentProblem(rights: Rights, flow: Flow, childBoard: Board, parentId: WorkItemId): string | undefined {
+function parentProblem(
+  rights: Rights,
+  flow: Flow,
+  actor: MemberId,
+  childBoard: Board,
+  parentId: WorkItemId,
+): string | undefined {
   const parent = flow.workItems.find((w) => w.id === parentId);
   const parentBoard = flow.boards.find((b) => b.id === parent?.boardId);
   if (parent === undefined || parentBoard === undefined) return "No such parent Work Item";
   if (parent.archived) return "An Archived Work Item cannot be a parent";
+  // You can only attach work to something you can already see.
+  const canSee = permits(rights, actor, { kind: "view", organizationId: parentBoard.organizationId });
+  if (!canSee.allowed) return canSee.reason;
   const child = levelOf(rights, flow, childBoard);
   const above = levelOf(rights, flow, parentBoard);
   if (child === undefined || above === undefined) return "No Level Scheme applies to this Board";
@@ -280,6 +293,8 @@ export function columnOf(flow: Flow, workItemId: WorkItemId): ColumnId | undefin
 }
 
 type Change = { flow: Flow; history: HistoryEntry[] };
+type Refusal = Extract<FlowOutcome, { ok: false }>;
+const refused = (result: Change | Refusal): result is Refusal => "ok" in result;
 
 function move(flow: Flow, workItemId: WorkItemId, columnId: ColumnId, derived: boolean, stamp: Stamp): Change {
   const fromColumnId = columnOf(flow, workItemId);
@@ -309,23 +324,24 @@ function move(flow: Flow, workItemId: WorkItemId, columnId: ColumnId, derived: b
 }
 
 /** Re-derives the State of every ancestor of `workItemId`, nearest first. */
-function rollUp(flow: Flow, workItemId: WorkItemId, stamp: Stamp): Change {
+function rollUp(flow: Flow, workItemId: WorkItemId, stamp: Stamp): Change | Refusal {
   const parentId = flow.workItems.find((w) => w.id === workItemId)?.parentId ?? null;
   return parentId === null ? { flow, history: [] } : reDerive(flow, parentId, stamp);
 }
 
 /** Re-derives the State of `workItemId` and then each of its ancestors. */
-function reDerive(flow: Flow, workItemId: WorkItemId, stamp: Stamp): Change {
+function reDerive(flow: Flow, workItemId: WorkItemId, stamp: Stamp): Change | Refusal {
   let current: Change = { flow, history: [] };
   let parentId: WorkItemId | null = workItemId;
   while (parentId !== null) {
     const derived = derivedState(current.flow, parentId);
     if (derived !== undefined && derived !== stateOf(current.flow, parentId)) {
       const column = firstColumnFor(current.flow, parentId, derived);
-      if (column !== undefined) {
-        const moved = move(current.flow, parentId, column, true, stamp);
-        current = { flow: moved.flow, history: [...current.history, ...moved.history] };
+      if (column === undefined) {
+        return { ok: false, reason: `The Board of Work Item ${parentId} has no Column for ${derived}` };
       }
+      const moved = move(current.flow, parentId, column, true, stamp);
+      current = { flow: moved.flow, history: [...current.history, ...moved.history] };
     }
     parentId = current.flow.workItems.find((w) => w.id === parentId)?.parentId ?? null;
   }
