@@ -25,6 +25,8 @@ export type RightsHistoryEntry = Stamp &
     | { kind: "grantRevoked"; grantId: GrantId; memberId: MemberId; organizationId: OrganizationId; role: Role; delegable: boolean }
     | { kind: "organizationCreated"; organizationId: OrganizationId; parentId: OrganizationId }
     | { kind: "organizationMoved"; organizationId: OrganizationId; from: OrganizationId; to: OrganizationId }
+    | { kind: "localAccountCreated"; memberId: MemberId; username: string }
+    | { kind: "localAccountReset"; memberId: MemberId }
   );
 
 /** One permanent record of a change (ADR 0002). */
@@ -54,6 +56,8 @@ function apply(snapshot: Snapshot, actor: MemberId, command: Command, at: Date):
     case "revoke":
     case "createOrganization":
     case "moveOrganization":
+    case "createLocalAccount":
+    case "resetLocalAccount":
       return applyRights(snapshot, actor, command, at);
     case "addDependency":
     case "removeDependency":
@@ -134,6 +138,15 @@ function rightsHistory(before: Rights, command: RightsCommand, stamp: Stamp): Ri
       const { grantId, memberId, organizationId, role, delegable } = command;
       return [{ ...stamp, kind: "grantMade", grantId, memberId, organizationId, role, delegable }];
     }
+    case "createLocalAccount": {
+      const { grantId, memberId, username, organizationId, role, delegable } = command;
+      return [
+        { ...stamp, kind: "localAccountCreated", memberId, username },
+        { ...stamp, kind: "grantMade", grantId, memberId, organizationId, role, delegable },
+      ];
+    }
+    case "resetLocalAccount":
+      return [{ ...stamp, kind: "localAccountReset", memberId: command.memberId }];
     case "revoke": {
       const grant = before.grants.find((g) => g.id === command.grantId);
       if (grant === undefined) return [];

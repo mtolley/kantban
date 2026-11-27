@@ -23,6 +23,7 @@ const start: Snapshot = {
       { id: "g-vic", memberId: "vic", organizationId: "root", role: "Viewer", delegable: false },
     ],
     systemAdministrators: [],
+    accounts: [],
   },
   flow: { dependencies: [],
     levelSchemes: [{ id: "scheme", organizationId: "root", levels: ["initiative", "story"] }],

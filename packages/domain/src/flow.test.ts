@@ -18,6 +18,7 @@ const rights: Rights = {
   ],
   grants: [{ id: "g-alice", memberId: "alice", organizationId: "root", role: "Contributor", delegable: false }],
   systemAdministrators: [],
+  accounts: [],
 };
 
 const flow: Flow = { dependencies: [],
@@ -393,6 +394,7 @@ describe("Moving Organizations with linked Work Items", () => {
     ...rights,
     organizations: [...rights.organizations, { id: "hospital-it", parentId: "root" }],
     systemAdministrators: ["sam"],
+    accounts: [],
   };
   const flowWithItScheme: Flow = {
     ...flow,

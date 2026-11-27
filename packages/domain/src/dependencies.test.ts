@@ -37,6 +37,7 @@ const start: Snapshot = {
       { id: "g-carl-ct", memberId: "carl", organizationId: "ct", role: "Viewer", delegable: false },
     ],
     systemAdministrators: ["sam"],
+    accounts: [],
   },
   flow: {
     levelSchemes: [{ id: "scheme", organizationId: "root", levels: ["initiative", "story"] }],

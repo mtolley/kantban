@@ -17,6 +17,8 @@ export type Rights = {
     delegable: boolean;
   }[];
   systemAdministrators: MemberId[];
+  /** Local Accounts: their passwords are the server's concern and never appear here. */
+  accounts: { memberId: MemberId; username: string }[];
 };
 
 export type Request =
@@ -30,6 +32,17 @@ export type Request =
   | { kind: "resetLocalAccount"; memberId: MemberId };
 
 export type RightsCommand =
+  | {
+      kind: "createLocalAccount";
+      memberId: MemberId;
+      username: string;
+      /** Creating a Local Account means making its first Grant. */
+      grantId: GrantId;
+      organizationId: OrganizationId;
+      role: Role;
+      delegable: boolean;
+    }
+  | Extract<Request, { kind: "resetLocalAccount" }>
   | (Extract<Request, { kind: "grant" }> & { grantId: GrantId })
   | Extract<Request, { kind: "revoke" }>
   | (Extract<Request, { kind: "createOrganization" }> & { organizationId: OrganizationId })
@@ -157,6 +170,20 @@ function integrityViolation(rights: Rights, command: RightsCommand): string | un
       return undefined;
     case "revoke":
       return undefined;
+    case "createLocalAccount": {
+      const asGrant = integrityViolation(rights, { ...command, kind: "grant" });
+      if (asGrant !== undefined) return asGrant;
+      if (!/^[A-Za-z0-9._-]+$/.test(command.username)) {
+        return "A username may contain only letters, digits, dots, underscores and hyphens";
+      }
+      const taken = command.username.toLowerCase();
+      if (rights.accounts.some((a) => a.username.toLowerCase() === taken)) return "That username is already taken";
+      if (rights.accounts.some((a) => a.memberId === command.memberId)) return "That Member already has a Local Account";
+      return undefined;
+    }
+    case "resetLocalAccount":
+      if (!rights.accounts.some((a) => a.memberId === command.memberId)) return "That Member has no Local Account";
+      return undefined;
     case "createOrganization":
       if (organizationExists(command.organizationId)) return "An Organization with this identity already exists";
       if (!organizationExists(command.parentId)) return "No such parent Organization";
@@ -171,9 +198,24 @@ function integrityViolation(rights: Rights, command: RightsCommand): string | un
 export function executeRights(rights: Rights, actor: MemberId, command: RightsCommand): RightsOutcome {
   const violation = integrityViolation(rights, command);
   if (violation !== undefined) return { ok: false, reason: violation };
-  const decision = permits(rights, actor, command);
+  // Creating a Local Account takes exactly the authority of making its first Grant.
+  const decision = permits(rights, actor, command.kind === "createLocalAccount" ? { ...command, kind: "grant" } : command);
   if (!decision.allowed) return { ok: false, reason: decision.reason };
   switch (command.kind) {
+    case "createLocalAccount": {
+      const { grantId, memberId, username, organizationId, role, delegable } = command;
+      return {
+        ok: true,
+        rights: {
+          ...rights,
+          accounts: [...rights.accounts, { memberId, username }],
+          grants: [...rights.grants, { id: grantId, memberId, organizationId, role, delegable }],
+        },
+      };
+    }
+    case "resetLocalAccount":
+      // The new password is the server's concern; the domain decides only whether the reset is allowed.
+      return { ok: true, rights };
     case "grant": {
       const { grantId, memberId, organizationId, role, delegable } = command;
       return {

@@ -27,6 +27,7 @@ describe("Grant scope", () => {
         { id: "g1", memberId: "alice", organizationId: "medical", role: "Viewer", delegable: false },
       ],
       systemAdministrators: [],
+      accounts: [],
     };
 
     expect(permits(rights, "alice", { kind: "view", organizationId: "mri" })).toEqual({ allowed: true });
@@ -36,6 +37,7 @@ describe("Grant scope", () => {
     organizations,
     grants: [{ id: "g1", memberId: "bob", organizationId: "mri", role: "Viewer", delegable: false }],
     systemAdministrators: [],
+    accounts: [],
   };
 
   test("a Grant does not reach a sibling Organization", () => {
@@ -56,6 +58,7 @@ describe("Roles", () => {
     organizations,
     grants: [{ id: "g1", memberId: "dana", organizationId: "medical", role, delegable: false }],
     systemAdministrators: [],
+    accounts: [],
   });
   const contributeToMri = { kind: "contribute", organizationId: "mri" } as const;
 
@@ -74,7 +77,7 @@ describe("Roles", () => {
 
 describe("System Administrators", () => {
   test("a System Administrator can act in any Organization without holding a Grant", () => {
-    const rights: Rights = { organizations, grants: [], systemAdministrators: ["sam"] };
+    const rights: Rights = { organizations, grants: [], systemAdministrators: ["sam"], accounts: [] };
     expect(permits(rights, "sam", { kind: "contribute", organizationId: "finance" })).toEqual({ allowed: true });
   });
 });
@@ -84,6 +87,7 @@ describe("Making Grants", () => {
     organizations,
     grants: [{ id: "g1", memberId: "alice", organizationId: "medical", role: "Organization Administrator", delegable }],
     systemAdministrators: [],
+    accounts: [],
   });
   const makeBobMriAdmin = {
     kind: "grant",
@@ -108,6 +112,7 @@ describe("No escalation", () => {
       organizations,
       grants: [{ id: "g1", memberId: "dana", organizationId: "mri", role: "Board Manager", delegable: true }],
       systemAdministrators: [],
+      accounts: [],
     };
     expect(
       permits(rights, "dana", { kind: "grant", memberId: "ed", organizationId: "mri", role: "Organization Administrator", delegable: false }),
@@ -119,6 +124,7 @@ describe("No escalation", () => {
       organizations,
       grants: [{ id: "g1", memberId: "dana", organizationId: "mri", role: "Organization Administrator", delegable: true }],
       systemAdministrators: [],
+      accounts: [],
     };
     expect(
       permits(rights, "dana", { kind: "grant", memberId: "ed", organizationId: "medical", role: "Viewer", delegable: false }),
@@ -134,6 +140,7 @@ describe("No escalation", () => {
         { id: "g2", memberId: "dana", organizationId: "mri", role: "Organization Administrator", delegable: true },
       ],
       systemAdministrators: [],
+      accounts: [],
     };
     expect(
       permits(rights, "dana", { kind: "grant", memberId: "ed", organizationId: "ct", role: "Organization Administrator", delegable: false }),
@@ -156,6 +163,7 @@ describe("Revoking Grants", () => {
       organizations,
       grants: [{ id: "g-alice", memberId: "alice", organizationId: "medical", role: "Organization Administrator", delegable: true }],
       systemAdministrators: [],
+      accounts: [],
     };
 
     const after = run(
@@ -177,6 +185,7 @@ describe("Creating Organizations", () => {
       { id: "g-bob", memberId: "bob", organizationId: "medical", role: "Board Manager", delegable: true },
     ],
     systemAdministrators: [],
+    accounts: [],
   };
   const createRadiology = { kind: "createOrganization", organizationId: "radiology", parentId: "medical" } as const;
 
@@ -198,6 +207,7 @@ describe("Moving Organizations", () => {
       { id: "g-dee", memberId: "dee", organizationId: "diagnostics", role: "Organization Administrator", delegable: false },
     ],
     systemAdministrators: ["sam"],
+    accounts: [],
   };
   const moveMriToDiagnostics = { kind: "moveOrganization", organizationId: "mri", newParentId: "diagnostics" } as const;
 
@@ -248,6 +258,7 @@ describe("Resetting Local Accounts", () => {
       { id: "g-sam", memberId: "sam", organizationId: "mri", role: "Viewer", delegable: false },
     ],
     systemAdministrators: ["sam", "sue"],
+    accounts: [],
   };
   const reset = (memberId: string) => ({ kind: "resetLocalAccount", memberId }) as const;
 
@@ -281,6 +292,7 @@ describe("Integrity", () => {
     organizations,
     grants: [{ id: "g1", memberId: "bob", organizationId: "mri", role: "Viewer", delegable: false }],
     systemAdministrators: ["sam"],
+    accounts: [],
   };
 
   test("a Grant cannot be made on an Organization that does not exist", () => {
@@ -313,6 +325,7 @@ describe("History of rights changes", () => {
     organizations,
     grants: [{ id: "g-bob", memberId: "bob", organizationId: "mri", role: "Contributor", delegable: false }],
     systemAdministrators: ["sam"],
+    accounts: [],
   };
 
   test("making a Grant is recorded", () => {

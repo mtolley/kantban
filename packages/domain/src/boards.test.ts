@@ -15,6 +15,7 @@ const empty: Snapshot = {
       { id: "g-carl", memberId: "carl", organizationId: "mri", role: "Contributor", delegable: false },
     ],
     systemAdministrators: [],
+    accounts: [],
   },
   flow: { dependencies: [],
     levelSchemes: [{ id: "scheme", organizationId: "root", levels: ["initiative", "story"] }],

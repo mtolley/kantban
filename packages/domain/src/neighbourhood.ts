@@ -47,6 +47,8 @@ export function planFor(command: Command): LoadStep[] {
     case "grant":
     case "revoke":
     case "createOrganization":
+    case "createLocalAccount":
+    case "resetLocalAccount":
       return [];
     case "moveOrganization":
       return [{ op: "subtreeWithLinks", organizationId: command.organizationId }];

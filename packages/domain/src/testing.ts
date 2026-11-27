@@ -50,6 +50,10 @@ export const base: Snapshot = {
       { id: "g-carol", memberId: "carol", organizationId: "b", role: "Viewer", delegable: false },
     ],
     systemAdministrators: ["sam"],
+    accounts: [
+      { memberId: "alice", username: "alice" },
+      { memberId: "sam", username: "sam" },
+    ],
   },
   flow: {
     levelSchemes: Object.entries(LEVELS).map(([organizationId, levels]) => ({ id: `scheme-${organizationId}`, organizationId, levels })),
@@ -122,6 +126,16 @@ export const command: fc.Arbitrary<Command> = fc.oneof(
   fc.record({ kind: fc.constant("createOrganization" as const), organizationId: pick(ORGANIZATION_IDS), parentId: pick(ORGANIZATION_IDS) }),
   fc.record({ kind: fc.constant("moveOrganization" as const), organizationId: pick(ORGANIZATION_IDS), newParentId: pick(ORGANIZATION_IDS) }),
   fc.record({ kind: fc.constant("offboardMember" as const), memberId: pick(MEMBERS), trigger: fc.constant("test") }),
+  fc.record({
+    kind: fc.constant("createLocalAccount" as const),
+    memberId: fc.constantFrom("m-new", "alice"),
+    username: fc.constantFrom("newbie", "ALICE", "bad name"),
+    grantId: fc.constantFrom("g-new", "g-bob"),
+    organizationId: pick(ORGANIZATION_IDS),
+    role: pick(ROLES),
+    delegable: fc.boolean(),
+  }),
+  fc.record({ kind: fc.constant("resetLocalAccount" as const), memberId: pick([...MEMBERS, "m-new"]) }),
 );
 
 const levelOfBoard = (boardId: string) => {

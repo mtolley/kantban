@@ -20,6 +20,7 @@ const start: Snapshot = {
     ],
     grants: [{ id: "g-alice", memberId: "alice", organizationId: "root", role: "Board Manager", delegable: false }],
     systemAdministrators: [],
+    accounts: [],
   },
   flow: { dependencies: [],
     levelSchemes: [{ id: "scheme", organizationId: "root", levels: ["initiative", "story"] }],
