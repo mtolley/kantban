@@ -31,11 +31,22 @@ REST under a `/v1` path prefix; changes within a version are additive only. Reso
 - Database access uses Kysely over `pg` (both pure JS), with Kysely's migrator. There is no ORM: the domain is the model.
 - The server generates UUIDv7 identities and passes them into commands. Write endpoints accept an optional `Idempotency-Key` header; keys are kept for 24 hours so client retries never apply a command twice.
 
+## Reads
+
+- Reads load rows with SQL and then call the domain's pure functions (`visibilityOf`, `workItemMetrics`, `boardMetrics`, `workItemsIn`) on that partial Snapshot, so every rule lives only in the domain. A read that proves slow may be optimised in SQL, guarded by an equivalence test against the domain function.
+- First read endpoints: `GET /v1/boards/{id}` (Columns with ordered Work Item cards; needs full visibility), `GET /v1/work-items/{id}` (with parent and children summaries, filtered by visibility), `GET /v1/work-items/{id}/tree` (portfolio drill-down at summary level), `GET /v1/boards/{id}/metrics` and `GET /v1/work-items/{id}/metrics`, and `GET /v1/work-items/{id}/history`.
+
+## Loaders
+
+SQL loaders live in `apps/server/src/loaders/`. Each must return exactly the domain's `neighbourhood(snapshot, command)`. Their tests seed Postgres from random Snapshots made by the generator exported at `@kantban/domain/testing`, and compare.
+
 ## Runtime
 
 - The server is stateless: sessions live in Postgres, and replicas coordinate only through Postgres.
 - Boards update live via Server-Sent Events. Changes are announced with Postgres `LISTEN/NOTIFY` so every replica receives them, and each event is filtered by what its recipient can see.
 - Sign-in uses OIDC or Local Accounts according to Login Mode (ADR 0005).
+- The web app uses a cookie session (HttpOnly, Secure, SameSite=Lax) stored in Postgres, expiring after 12 hours idle or 7 days at most.
+- Integrations use Personal Access Tokens: they act as the Member who created them, are shown once and stored only as a hash, expire within a year, and can be revoked by their Member or a System Administrator. Creating and revoking them is recorded in History.
 
 ## Deliverables
 
@@ -57,3 +68,13 @@ Prefer pure-JS or WebAssembly packages over native add-ons (e.g. Argon2), so eve
 
 - **Every pull request**: lint (including the ADR 0004 import rule), typecheck, domain tests, server tests, web build.
 - **Version tags**: build the zipped distributions, publish the container image, and package the Helm chart.
+
+## Build order
+
+The server is built in vertical slices, each reviewed before the next:
+
+1. Foundations: workspace and Fastify app, Postgres schema and migrations, `runCommand` (load → execute → persist, `SERIALIZABLE` retries, idempotency keys), Testcontainers.
+2. Sign-in: Local Login Mode and sessions.
+3. The Board: `GET /v1/boards/{id}`, adding, moving and reordering Work Items, the OpenAPI spec.
+4. Live updates: Server-Sent Events for a Board.
+5. Everything else: remaining endpoints, OIDC, Personal Access Tokens, packaging (container, zip, Helm).

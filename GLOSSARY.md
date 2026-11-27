@@ -55,6 +55,10 @@ _Avoid_: Auth mode, SSO toggle
 A username-and-password login managed by kantban itself; in OIDC Login Mode only System Administrators' Local Accounts can be used.
 _Avoid_: Internal user, Native account, Password user
 
+**Personal Access Token**:
+A secret that lets an integration act as the Member who created it, until it expires or is revoked.
+_Avoid_: API key, Service account, Bot token
+
 ## Flow
 
 **Level**:
