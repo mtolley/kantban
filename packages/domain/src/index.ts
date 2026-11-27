@@ -8,3 +8,4 @@ export type { Visibility } from "./visibility.ts";
 export { visibilityOf } from "./visibility.ts";
 export type { WorkItemMetrics, BoardMetrics } from "./metrics.ts";
 export { boardMetrics, workItemMetrics } from "./metrics.ts";
+export { neighbourhood } from "./neighbourhood.ts";
