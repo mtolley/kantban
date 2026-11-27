@@ -1,0 +1,224 @@
+import { permits, type MemberId, type OrganizationId, type Rights } from "./rights.ts";
+
+export type State = "Not Started" | "In Progress" | "Done";
+export type LevelId = string;
+export type BoardId = string;
+export type ColumnId = string;
+export type WorkItemId = string;
+
+export type Flow = {
+  levelSchemes: { id: string; organizationId: OrganizationId; levels: LevelId[] }[];
+  boards: {
+    id: BoardId;
+    organizationId: OrganizationId;
+    levelId: LevelId;
+    columns: { id: ColumnId; state: State }[];
+  }[];
+  workItems: {
+    id: WorkItemId;
+    boardId: BoardId;
+    columnId: ColumnId;
+    parentId: WorkItemId | null;
+    archived: boolean;
+  }[];
+};
+
+export type FlowCommand =
+  | { kind: "moveWorkItem"; workItemId: WorkItemId; columnId: ColumnId }
+  | { kind: "addWorkItem"; workItemId: WorkItemId; columnId: ColumnId; parentId: WorkItemId | null };
+
+type Position = { columnId: ColumnId; state: State };
+
+export type HistoryEntry =
+  | {
+      at: Date;
+      actor: MemberId;
+      kind: "workItemMoved";
+      workItemId: WorkItemId;
+      /** True when the move came from roll-up rather than from the actor directly. */
+      derived: boolean;
+      from: Position;
+      to: Position;
+    }
+  | { at: Date; actor: MemberId; kind: "workItemAdded"; workItemId: WorkItemId; to: Position };
+
+export type FlowOutcome = { ok: true; flow: Flow; history: HistoryEntry[] } | { ok: false; reason: string };
+
+/** Who did it and when: stamped on every History entry a command produces. */
+type Stamp = { actor: MemberId; at: Date };
+
+export function executeFlow(
+  rights: Rights,
+  flow: Flow,
+  actor: MemberId,
+  command: FlowCommand,
+  at: Date,
+): FlowOutcome {
+  const stamp = { actor, at };
+  switch (command.kind) {
+    case "moveWorkItem":
+      return moveWorkItem(rights, flow, stamp, command);
+    case "addWorkItem":
+      return addWorkItem(rights, flow, stamp, command);
+  }
+}
+
+function moveWorkItem(
+  rights: Rights,
+  flow: Flow,
+  stamp: Stamp,
+  command: Extract<FlowCommand, { kind: "moveWorkItem" }>,
+): FlowOutcome {
+  const item = flow.workItems.find((w) => w.id === command.workItemId);
+  if (item === undefined) return { ok: false, reason: "No such Work Item" };
+  const board = flow.boards.find((b) => b.id === item.boardId);
+  if (board === undefined) return { ok: false, reason: "No such Board" };
+  const target = board.columns.find((c) => c.id === command.columnId);
+  if (target === undefined) return { ok: false, reason: "That Column is not on this Work Item's Board" };
+  const decision = permits(rights, stamp.actor, { kind: "contribute", organizationId: board.organizationId });
+  if (!decision.allowed) return { ok: false, reason: decision.reason };
+  if (derivedState(flow, item.id) !== undefined && target.state !== stateOf(flow, item.id)) {
+    return { ok: false, reason: "A Work Item with children takes its State from them and cannot be moved to another State" };
+  }
+
+  const moved = move(flow, command.workItemId, command.columnId, false, stamp);
+  const rolled = rollUp(moved.flow, command.workItemId, stamp);
+  return { ok: true, flow: rolled.flow, history: [...moved.history, ...rolled.history] };
+}
+
+function addWorkItem(
+  rights: Rights,
+  flow: Flow,
+  stamp: Stamp,
+  command: Extract<FlowCommand, { kind: "addWorkItem" }>,
+): FlowOutcome {
+  if (flow.workItems.some((w) => w.id === command.workItemId)) {
+    return { ok: false, reason: "A Work Item with this identity already exists" };
+  }
+  const board = flow.boards.find((b) => b.columns.some((c) => c.id === command.columnId));
+  const column = board?.columns.find((c) => c.id === command.columnId);
+  if (board === undefined || column === undefined) return { ok: false, reason: "No such Column" };
+  const decision = permits(rights, stamp.actor, { kind: "contribute", organizationId: board.organizationId });
+  if (!decision.allowed) return { ok: false, reason: decision.reason };
+  if (command.parentId !== null) {
+    const problem = parentProblem(rights, flow, board, command.parentId);
+    if (problem !== undefined) return { ok: false, reason: problem };
+  }
+
+  const added: Flow = {
+    ...flow,
+    workItems: [
+      ...flow.workItems,
+      { id: command.workItemId, boardId: board.id, columnId: column.id, parentId: command.parentId, archived: false },
+    ],
+  };
+  const rolled = rollUp(added, command.workItemId, stamp);
+  const entry: HistoryEntry = {
+    ...stamp,
+    kind: "workItemAdded",
+    workItemId: command.workItemId,
+    to: { columnId: column.id, state: column.state },
+  };
+  return { ok: true, flow: rolled.flow, history: [entry, ...rolled.history] };
+}
+
+type Board = Flow["boards"][number];
+
+/** Why `parentId` cannot parent a Work Item on `childBoard`; undefined if it can. */
+function parentProblem(rights: Rights, flow: Flow, childBoard: Board, parentId: WorkItemId): string | undefined {
+  const parent = flow.workItems.find((w) => w.id === parentId);
+  const parentBoard = flow.boards.find((b) => b.id === parent?.boardId);
+  if (parent === undefined || parentBoard === undefined) return "No such parent Work Item";
+  const child = levelOf(rights, flow, childBoard);
+  const above = levelOf(rights, flow, parentBoard);
+  if (child === undefined || above === undefined) return "No Level Scheme applies to this Board";
+  if (child.schemeId !== above.schemeId) return "A parent must use the same Level Scheme";
+  if (above.index !== child.index - 1) return "A parent must be at the Level directly above";
+  return undefined;
+}
+
+/** A Board's Level Scheme (the nearest one defined at or above its Organization) and its Level's position in it. */
+function levelOf(rights: Rights, flow: Flow, board: Board): { schemeId: string; index: number } | undefined {
+  let organizationId: OrganizationId | null = board.organizationId;
+  while (organizationId !== null) {
+    const scheme = flow.levelSchemes.find((s) => s.organizationId === organizationId);
+    if (scheme !== undefined) {
+      const index = scheme.levels.indexOf(board.levelId);
+      return index === -1 ? undefined : { schemeId: scheme.id, index };
+    }
+    organizationId = rights.organizations.find((o) => o.id === organizationId)?.parentId ?? null;
+  }
+  return undefined;
+}
+
+export function stateOf(flow: Flow, workItemId: WorkItemId): State | undefined {
+  const item = flow.workItems.find((w) => w.id === workItemId);
+  const board = flow.boards.find((b) => b.id === item?.boardId);
+  return board?.columns.find((c) => c.id === item?.columnId)?.state;
+}
+
+export function columnOf(flow: Flow, workItemId: WorkItemId): ColumnId | undefined {
+  return flow.workItems.find((w) => w.id === workItemId)?.columnId;
+}
+
+type Change = { flow: Flow; history: HistoryEntry[] };
+
+function move(flow: Flow, workItemId: WorkItemId, columnId: ColumnId, derived: boolean, stamp: Stamp): Change {
+  const fromColumnId = columnOf(flow, workItemId);
+  const fromState = stateOf(flow, workItemId);
+  const after: Flow = {
+    ...flow,
+    workItems: flow.workItems.map((w) => (w.id === workItemId ? { ...w, columnId } : w)),
+  };
+  const toState = stateOf(after, workItemId);
+  if (fromColumnId === undefined || fromState === undefined || toState === undefined) {
+    return { flow: after, history: [] };
+  }
+  return {
+    flow: after,
+    history: [
+      {
+        ...stamp,
+        kind: "workItemMoved",
+        workItemId,
+        derived,
+        from: { columnId: fromColumnId, state: fromState },
+        to: { columnId, state: toState },
+      },
+    ],
+  };
+}
+
+/** Re-derives the State of every ancestor of `workItemId`, nearest first. */
+function rollUp(flow: Flow, workItemId: WorkItemId, stamp: Stamp): Change {
+  let current: Change = { flow, history: [] };
+  let parentId = flow.workItems.find((w) => w.id === workItemId)?.parentId ?? null;
+  while (parentId !== null) {
+    const derived = derivedState(current.flow, parentId);
+    if (derived !== undefined && derived !== stateOf(current.flow, parentId)) {
+      const column = firstColumnFor(current.flow, parentId, derived);
+      if (column !== undefined) {
+        const moved = move(current.flow, parentId, column, true, stamp);
+        current = { flow: moved.flow, history: [...current.history, ...moved.history] };
+      }
+    }
+    parentId = current.flow.workItems.find((w) => w.id === parentId)?.parentId ?? null;
+  }
+  return current;
+}
+
+/** The State implied by a Work Item's unarchived children, or undefined if it has none. */
+function derivedState(flow: Flow, workItemId: WorkItemId): State | undefined {
+  const states = flow.workItems
+    .filter((w) => w.parentId === workItemId && !w.archived)
+    .map((w) => stateOf(flow, w.id));
+  if (states.length === 0) return undefined;
+  if (states.every((s) => s === "Done")) return "Done";
+  if (states.some((s) => s === "In Progress" || s === "Done")) return "In Progress";
+  return "Not Started";
+}
+
+function firstColumnFor(flow: Flow, workItemId: WorkItemId, state: State): ColumnId | undefined {
+  const item = flow.workItems.find((w) => w.id === workItemId);
+  return flow.boards.find((b) => b.id === item?.boardId)?.columns.find((c) => c.state === state)?.id;
+}
