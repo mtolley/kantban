@@ -1,3 +1,4 @@
+import { rankBetween } from "./rank.ts";
 import { permits, type MemberId, type OrganizationId, type Rights } from "./rights.ts";
 
 /** The fixed States every Column maps to, in flow order. */
@@ -26,15 +27,20 @@ export type Flow = {
     columnId: ColumnId;
     parentId: WorkItemId | null;
     archived: boolean;
+    /** Sorts the Work Item within its Column; see ADR 0006. */
+    rank: string;
   }[];
 };
 
 export type FlowCommand =
-  | { kind: "moveWorkItem"; workItemId: WorkItemId; columnId: ColumnId }
+  /** Lands at the bottom of the Column unless `beforeWorkItemId` names a spot. */
+  | { kind: "moveWorkItem"; workItemId: WorkItemId; columnId: ColumnId; beforeWorkItemId?: WorkItemId }
   | { kind: "addWorkItem"; workItemId: WorkItemId; columnId: ColumnId; parentId: WorkItemId | null }
   | { kind: "reparentWorkItem"; workItemId: WorkItemId; parentId: WorkItemId | null }
   | { kind: "archiveWorkItem"; workItemId: WorkItemId }
-  | { kind: "moveWorkItemToBoard"; workItemId: WorkItemId; boardId: BoardId };
+  | { kind: "moveWorkItemToBoard"; workItemId: WorkItemId; boardId: BoardId }
+  /** Places the Work Item before another in its Column, or at the bottom when `beforeWorkItemId` is null. */
+  | { kind: "reorderWorkItem"; workItemId: WorkItemId; beforeWorkItemId: WorkItemId | null };
 
 /** Where a Work Item was: recorded in full so History never depends on Boards as they are today. */
 type Position = { boardId: BoardId; columnId: ColumnId; state: State };
@@ -59,7 +65,15 @@ export type FlowHistoryEntry =
       from: WorkItemId | null;
       to: WorkItemId | null;
     }
-  | { at: Date; actor: MemberId; kind: "workItemArchived"; workItemId: WorkItemId };
+  | { at: Date; actor: MemberId; kind: "workItemArchived"; workItemId: WorkItemId }
+  | {
+      at: Date;
+      actor: MemberId;
+      kind: "workItemReordered";
+      workItemId: WorkItemId;
+      columnId: ColumnId;
+      beforeWorkItemId: WorkItemId | null;
+    };
 
 export type FlowOutcome = { ok: true; flow: Flow; history: FlowHistoryEntry[] } | { ok: false; reason: string };
 
@@ -85,6 +99,8 @@ export function executeFlow(
       return archiveWorkItem(rights, flow, stamp, command);
     case "moveWorkItemToBoard":
       return moveWorkItemToBoard(rights, flow, stamp, command);
+    case "reorderWorkItem":
+      return reorderWorkItem(rights, flow, stamp, command);
   }
 }
 
@@ -107,7 +123,13 @@ function moveWorkItem(
     return { ok: false, reason: "A Work Item with children takes its State from them and cannot be moved to another State" };
   }
 
-  const moved = move(flow, command.workItemId, command.columnId, false, stamp);
+  let rank: string | undefined;
+  if (command.beforeWorkItemId !== undefined) {
+    rank = rankAt(flow, command.columnId, command.beforeWorkItemId, item.id);
+    if (rank === undefined) return { ok: false, reason: "A Work Item can only be placed before another in the same Column" };
+  }
+
+  const moved = move(flow, command.workItemId, command.columnId, false, stamp, rank);
   const rolled = rollUp(moved.flow, command.workItemId, stamp);
   if (refused(rolled)) return rolled;
   return { ok: true, flow: rolled.flow, history: [...moved.history, ...rolled.history] };
@@ -136,7 +158,14 @@ function addWorkItem(
     ...flow,
     workItems: [
       ...flow.workItems,
-      { id: command.workItemId, boardId: board.id, columnId: column.id, parentId: command.parentId, archived: false },
+      {
+        id: command.workItemId,
+        boardId: board.id,
+        columnId: column.id,
+        parentId: command.parentId,
+        archived: false,
+        rank: bottomRank(flow, column.id),
+      },
     ],
   };
   const rolled = rollUp(added, command.workItemId, stamp);
@@ -215,6 +244,36 @@ function archiveWorkItem(
     ...rolled.history,
   ];
   return { ok: true, flow: rolled.flow, history };
+}
+
+function reorderWorkItem(
+  rights: Rights,
+  flow: Flow,
+  stamp: Stamp,
+  command: Extract<FlowCommand, { kind: "reorderWorkItem" }>,
+): FlowOutcome {
+  const item = flow.workItems.find((w) => w.id === command.workItemId);
+  const board = flow.boards.find((b) => b.id === item?.boardId);
+  if (item === undefined || board === undefined) return { ok: false, reason: "No such Work Item" };
+  if (item.archived) return { ok: false, reason: "An Archived Work Item cannot be moved" };
+  const decision = permits(rights, stamp.actor, { kind: "contribute", organizationId: board.organizationId });
+  if (!decision.allowed) return { ok: false, reason: decision.reason };
+  const rank = rankAt(flow, item.columnId, command.beforeWorkItemId, item.id);
+  if (rank === undefined) return { ok: false, reason: "A Work Item can only be placed before another in the same Column" };
+
+  return {
+    ok: true,
+    flow: { ...flow, workItems: flow.workItems.map((w) => (w.id === item.id ? { ...w, rank } : w)) },
+    history: [
+      {
+        ...stamp,
+        kind: "workItemReordered",
+        workItemId: item.id,
+        columnId: item.columnId,
+        beforeWorkItemId: command.beforeWorkItemId,
+      },
+    ],
+  };
 }
 
 function moveWorkItemToBoard(
@@ -296,6 +355,37 @@ export function stateOf(flow: Flow, workItemId: WorkItemId): State | undefined {
   return board?.columns.find((c) => c.id === item?.columnId)?.state;
 }
 
+/** The Column's unarchived Work Items, top first: the first is the next to pull. */
+export function workItemsIn(snapshot: { flow: Flow }, columnId: ColumnId): WorkItemId[] {
+  return inOrder(snapshot.flow, columnId)
+    .filter((w) => !w.archived)
+    .map((w) => w.id);
+}
+
+/** Every Work Item in the Column (archived ones included), top first. */
+export function inOrder(flow: Flow, columnId: ColumnId): Flow["workItems"] {
+  return flow.workItems
+    .filter((w) => w.columnId === columnId)
+    .sort((a, b) => (a.rank < b.rank ? -1 : a.rank > b.rank ? 1 : a.id < b.id ? -1 : 1));
+}
+
+/** A rank below everything currently in the Column. */
+function bottomRank(flow: Flow, columnId: ColumnId): string {
+  return rankBetween(inOrder(flow, columnId).at(-1)?.rank ?? null, null);
+}
+
+/**
+ * A rank that places a Work Item (`placing`, ignored in the current order) just before `beforeId`,
+ * or at the bottom when `beforeId` is null. Undefined if `beforeId` is not in the Column.
+ */
+function rankAt(flow: Flow, columnId: ColumnId, beforeId: WorkItemId | null, placing: WorkItemId): string | undefined {
+  const others = inOrder(flow, columnId).filter((w) => w.id !== placing);
+  if (beforeId === null) return rankBetween(others.at(-1)?.rank ?? null, null);
+  const index = others.findIndex((w) => w.id === beforeId);
+  if (index === -1) return undefined;
+  return rankBetween(others[index - 1]?.rank ?? null, others[index]!.rank);
+}
+
 export function parentOf(flow: Flow, workItemId: WorkItemId): WorkItemId | null | undefined {
   return flow.workItems.find((w) => w.id === workItemId)?.parentId;
 }
@@ -309,14 +399,31 @@ type Refusal = Extract<FlowOutcome, { ok: false }>;
 const refused = (result: Change | Refusal): result is Refusal => "ok" in result;
 
 /** Puts a Work Item in a Column (on whichever Board holds it), recording the move. */
-export function move(flow: Flow, workItemId: WorkItemId, columnId: ColumnId, derived: boolean, stamp: Stamp): Change {
+export function move(
+  flow: Flow,
+  workItemId: WorkItemId,
+  columnId: ColumnId,
+  derived: boolean,
+  stamp: Stamp,
+  rank?: string,
+): Change {
   const fromColumnId = columnOf(flow, workItemId);
   const fromBoardId = flow.workItems.find((w) => w.id === workItemId)?.boardId;
   const fromState = stateOf(flow, workItemId);
   const boardId = boardOfColumn(flow, columnId)?.id;
   const after: Flow = {
     ...flow,
-    workItems: flow.workItems.map((w) => (w.id === workItemId ? { ...w, columnId, boardId: boardId ?? w.boardId } : w)),
+    workItems: flow.workItems.map((w) =>
+      w.id !== workItemId
+        ? w
+        : {
+            ...w,
+            columnId,
+            boardId: boardId ?? w.boardId,
+            // A Work Item arriving in another Column joins the bottom unless given a spot.
+            rank: rank ?? (w.columnId === columnId ? w.rank : bottomRank(flow, columnId)),
+          },
+    ),
   };
   const toState = stateOf(after, workItemId);
   if (

@@ -26,7 +26,7 @@ The primary user is the portfolio manager, looking at flow across many teams in 
 - When a Work Item's derived State changes, it moves to the first Column on its Board mapped to the new State. It can be dragged by hand between Columns of its current State, but never into a Column of a different State.
 - Moving, adding, re-parenting and archiving Work Items requires Contributor on the Board's Organization; moving a Work Item to another Board requires it on both Boards' Organizations. Giving a Work Item a parent also requires at least Viewer on the parent's Organization. The domain checks all of this itself.
 - Each Board shows exactly one Level and belongs to exactly one Organization. An Organization may have many Boards.
-- Within a Column, Work Items are ordered by hand; the top item is the next to pull. (Not yet built.)
+- Within a Column, Work Items are ordered by hand; the top item is the next to pull. A Contributor can drop a Work Item before any other in the Column, or at the bottom. A Work Item that arrives without a chosen spot (added, moved, derived, handed over, or relocated by a Column removal) goes to the bottom. Reordering is recorded in History but is not flow, so it never affects metrics.
 - WIP Limits apply per Column and optionally per Board. They are soft: exceeding one is allowed and recorded as a Breach (ADR 0001).
 - A Dependency can link any two Work Items the creator can see. It shows on both Boards and rolls up to the dependent item's ancestors. It never blocks (ADR 0001).
 - Owners are informational only: no per-Member WIP Limits and no effect on rights.

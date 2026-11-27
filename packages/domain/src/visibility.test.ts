@@ -26,6 +26,7 @@ const item = (id: string, boardId: string, parentId: string | null) => ({
   columnId: `${boardId}-todo`,
   parentId,
   archived: false,
+  rank: "V",
 });
 
 const snapshot: Snapshot = {

@@ -1,6 +1,7 @@
 import {
   STATES,
   boardOfColumn,
+  inOrder,
   levelOf,
   move,
   type Board,
@@ -105,9 +106,8 @@ export function executeBoard(rights: Rights, flow: Flow, actor: MemberId, comman
       }
       // Same State only, so removing a Column never changes anyone's State or derived States above.
       if (destination.state !== column.state) return refuse("Work Items can only be sent to a Column of the same State");
-      const relocated = flow.workItems
-        .filter((w) => w.columnId === column.id)
-        .reduce((change, w) => {
+      // In their existing order, so they keep it at the bottom of the destination.
+      const relocated = inOrder(flow, column.id).reduce((change, w) => {
           const moved = move(change.flow, w.id, destination.id, false, stamp);
           return { flow: moved.flow, history: [...change.history, ...moved.history] };
         }, { flow, history: [] as FlowHistoryEntry[] });

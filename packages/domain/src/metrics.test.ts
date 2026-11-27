@@ -29,9 +29,9 @@ const start: Snapshot = {
       { id: "ct", organizationId: "ct", name: "Board", levelId: "story", columns: columns("ct") },
     ],
     workItems: [
-      { id: "triage", boardId: "programme", columnId: "programme-todo", parentId: null, archived: false },
-      { id: "mri-1", boardId: "mri", columnId: "mri-todo", parentId: "triage", archived: false },
-      { id: "ct-1", boardId: "ct", columnId: "ct-todo", parentId: "triage", archived: false },
+      { id: "triage", boardId: "programme", columnId: "programme-todo", parentId: null, archived: false, rank: "b" },
+      { id: "mri-1", boardId: "mri", columnId: "mri-todo", parentId: "triage", archived: false, rank: "c" },
+      { id: "ct-1", boardId: "ct", columnId: "ct-todo", parentId: "triage", archived: false, rank: "d" },
     ],
   },
 };

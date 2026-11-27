@@ -59,9 +59,9 @@ const flow: Flow = {
     },
   ],
   workItems: [
-    { id: "triage", boardId: "programme", columnId: "backlog", parentId: null, archived: false },
-    { id: "mri-1", boardId: "mri-board", columnId: "mri-todo", parentId: "triage", archived: false },
-    { id: "ct-1", boardId: "ct-board", columnId: "ct-todo", parentId: "triage", archived: false },
+    { id: "triage", boardId: "programme", columnId: "backlog", parentId: null, archived: false, rank: "b" },
+    { id: "mri-1", boardId: "mri-board", columnId: "mri-todo", parentId: "triage", archived: false, rank: "c" },
+    { id: "ct-1", boardId: "ct-board", columnId: "ct-todo", parentId: "triage", archived: false, rank: "d" },
   ],
 };
 
@@ -214,7 +214,7 @@ describe("Re-parenting Work Items", () => {
       ...flow,
       workItems: [
         ...flow.workItems,
-        { id: "reporting", boardId: "programme", columnId: "backlog", parentId: null, archived: false },
+        { id: "reporting", boardId: "programme", columnId: "backlog", parentId: null, archived: false, rank: "e" },
       ],
     },
     { kind: "moveWorkItem", workItemId: "mri-1", columnId: "mri-done" },
@@ -340,7 +340,7 @@ describe("Deeper hierarchies", () => {
         },
       ],
       workItems: [
-        { id: "imaging-strategy", boardId: "portfolio-board", columnId: "p-funnel", parentId: null, archived: false },
+        { id: "imaging-strategy", boardId: "portfolio-board", columnId: "p-funnel", parentId: null, archived: false, rank: "f" },
         ...flow.workItems.map((w) => (w.id === "triage" ? { ...w, parentId: "imaging-strategy" } : w)),
       ],
     };

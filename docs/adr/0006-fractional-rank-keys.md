@@ -1,0 +1,3 @@
+# Order within a Column is stored as fractional rank keys
+
+Each Work Item carries a rank: a short string that sorts between its neighbours, such as "a", "aV" or "b". Placing a Work Item between two others generates a new key between theirs, so a drag updates one row and never renumbers the rest of the Column. We chose this over position numbers, where inserting at the top rewrites every row below it and concurrent drags conflict, and over an ordered list of ids stored on the Column, which turns every drag into a write to one contended row. The domain generates ranks; the server stores and sorts them as plain text. Ranks only have meaning relative to each other within a Column and are never shown to people.
