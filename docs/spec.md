@@ -36,13 +36,16 @@ The primary user is the portfolio manager, looking at flow across many teams in 
 
 Shown at every Level, computed from History (ADR 0002): Throughput, Cycle Time, Work Item Age, WIP, Breaches, Reopens, and Dependency count and age.
 
+- A Work Item counts toward Throughput once, in the period of its last entry into Done, consistent with Cycle Time. A later Reopen therefore changes earlier periods' Throughput.
+- Periods are given as exact instants; time zones are the caller's concern.
+
 ## Change over time
 
 - **Moving an Organization**: allowed for a System Administrator or for someone who is Organization Administrator over both the old and new parent. Inherited Grants follow the new position automatically. Refused if the Level Scheme that applies to the moved Organization would change while any Work Item on its Boards (or its descendants' Boards) has a parent or child outside the moved subtree.
 - **Editing a Level Scheme**: a Level's display name can be changed at any time, and Levels can be added at the top or bottom. Inserting, removing or reordering Levels that are in use is not allowed.
 - **Re-parenting a Work Item**: allowed within its Level Scheme. The derived States of both the old and new parents update.
 - **Moving a Work Item to another Board**: allowed between Boards at the same Level. It lands in the first Column mapped to its current State and keeps its History.
-- **Archiving**: nothing is deleted. Archived items are hidden and excluded from metrics going forward. Archiving a parent detaches its children rather than archiving them.
+- **Archiving**: nothing is deleted. Archived items are hidden and excluded from all metrics, past ones included. Archiving a parent detaches its children rather than archiving them.
 - **Leavers**: a Member disabled in the identity provider (or a disabled Local Account) is detected at sign-in. Their Grants are revoked and they are removed as Owner from Work Items that are not Done.
 
 ## Out of scope for the prototype

@@ -97,7 +97,7 @@ A flag that one Work Item needs another to finish first; it may cross Organizati
 _Avoid_: Blocker, Link
 
 **Archived**:
-The condition of a Work Item, Board or Organization that is hidden from Boards and excluded from metrics going forward but kept in History; nothing in kantban is ever deleted.
+The condition of a Work Item, Board or Organization that is hidden from Boards and excluded from all metrics, past ones included, but kept in History; nothing in kantban is ever deleted.
 _Avoid_: Deleted, Closed, Removed
 
 **History**:
