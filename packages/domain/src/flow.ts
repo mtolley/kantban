@@ -36,7 +36,8 @@ export type FlowCommand =
   | { kind: "archiveWorkItem"; workItemId: WorkItemId }
   | { kind: "moveWorkItemToBoard"; workItemId: WorkItemId; boardId: BoardId };
 
-type Position = { columnId: ColumnId; state: State };
+/** Where a Work Item was: recorded in full so History never depends on Boards as they are today. */
+type Position = { boardId: BoardId; columnId: ColumnId; state: State };
 
 export type FlowHistoryEntry =
   | {
@@ -144,7 +145,7 @@ function addWorkItem(
     ...stamp,
     kind: "workItemAdded",
     workItemId: command.workItemId,
-    to: { columnId: column.id, state: column.state },
+    to: { boardId: board.id, columnId: column.id, state: column.state },
   };
   return { ok: true, flow: rolled.flow, history: [entry, ...rolled.history] };
 }
@@ -310,6 +311,7 @@ const refused = (result: Change | Refusal): result is Refusal => "ok" in result;
 /** Puts a Work Item in a Column (on whichever Board holds it), recording the move. */
 export function move(flow: Flow, workItemId: WorkItemId, columnId: ColumnId, derived: boolean, stamp: Stamp): Change {
   const fromColumnId = columnOf(flow, workItemId);
+  const fromBoardId = flow.workItems.find((w) => w.id === workItemId)?.boardId;
   const fromState = stateOf(flow, workItemId);
   const boardId = boardOfColumn(flow, columnId)?.id;
   const after: Flow = {
@@ -317,7 +319,13 @@ export function move(flow: Flow, workItemId: WorkItemId, columnId: ColumnId, der
     workItems: flow.workItems.map((w) => (w.id === workItemId ? { ...w, columnId, boardId: boardId ?? w.boardId } : w)),
   };
   const toState = stateOf(after, workItemId);
-  if (fromColumnId === undefined || fromState === undefined || toState === undefined) {
+  if (
+    fromColumnId === undefined ||
+    fromBoardId === undefined ||
+    fromState === undefined ||
+    toState === undefined ||
+    boardId === undefined
+  ) {
     return { flow: after, history: [] };
   }
   return {
@@ -328,8 +336,8 @@ export function move(flow: Flow, workItemId: WorkItemId, columnId: ColumnId, der
         kind: "workItemMoved",
         workItemId,
         derived,
-        from: { columnId: fromColumnId, state: fromState },
-        to: { columnId, state: toState },
+        from: { boardId: fromBoardId, columnId: fromColumnId, state: fromState },
+        to: { boardId, columnId, state: toState },
       },
     ],
   };

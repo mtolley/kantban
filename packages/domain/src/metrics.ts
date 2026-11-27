@@ -1,4 +1,4 @@
-import { stateOf, type BoardId, type ColumnId, type State, type WorkItemId } from "./flow.ts";
+import { stateOf, type BoardId, type State, type WorkItemId } from "./flow.ts";
 import type { HistoryEntry, Snapshot } from "./snapshot.ts";
 
 /** Durations are in milliseconds. Archived Work Items have no metrics at all. */
@@ -20,10 +20,10 @@ export function workItemMetrics(
   const item = snapshot.flow.workItems.find((w) => w.id === workItemId);
   if (item === undefined || item.archived) return {};
 
-  const arrivals = arrivalsOf(history, workItemId);
-  const firstStart = arrivals.find((a) => a.state === "In Progress");
-  const lastDone = arrivals.findLast((a) => a.state === "Done");
-  const reopens = arrivals.filter((a, i) => i > 0 && arrivals[i - 1]?.state === "Done" && a.state !== "Done").length;
+  const transitions = transitionsOf(history, workItemId);
+  const firstStart = transitions.find((t) => t.state === "In Progress");
+  const lastDone = transitions.findLast((t) => t.state === "Done");
+  const reopens = transitions.filter((t, i) => i > 0 && transitions[i - 1]?.state === "Done").length;
   const isDone = stateOf(snapshot.flow, workItemId) === "Done";
 
   return {
@@ -51,19 +51,17 @@ export function boardMetrics(
   from: Date,
   to: Date,
 ): BoardMetrics {
-  const onBoard = (columnId: ColumnId) =>
-    snapshot.flow.boards.find((b) => b.id === boardId)?.columns.some((c) => c.id === columnId) ?? false;
   const counted = snapshot.flow.workItems.filter((w) => !w.archived);
 
   const throughput = counted.filter((item) => {
     if (stateOf(snapshot.flow, item.id) !== "Done") return false;
-    const lastDone = arrivalsOf(history, item.id).findLast((a) => a.state === "Done");
-    return lastDone !== undefined && lastDone.at >= from && lastDone.at < to && onBoard(lastDone.columnId);
+    const lastDone = transitionsOf(history, item.id).findLast((t) => t.state === "Done");
+    return lastDone !== undefined && lastDone.at >= from && lastDone.at < to && lastDone.boardId === boardId;
   }).length;
 
   const wip = counted.filter((item) => {
     const latest = arrivalsOf(history, item.id).findLast((a) => a.at < to);
-    return latest !== undefined && latest.state === "In Progress" && onBoard(latest.columnId);
+    return latest !== undefined && latest.state === "In Progress" && latest.boardId === boardId;
   }).length;
 
   const breaches = history.filter(
@@ -73,11 +71,19 @@ export function boardMetrics(
   return { throughput, wip, breaches };
 }
 
+/**
+ * Every time the Work Item changed State, in order. Moves between Columns of the same State, such as
+ * a Column being removed or work being tidied within Done, are not flow and must not move the metrics.
+ */
+function transitionsOf(history: HistoryEntry[], workItemId: WorkItemId): { at: Date; state: State; boardId: BoardId }[] {
+  return arrivalsOf(history, workItemId).filter((a, i, all) => i === 0 || all[i - 1]?.state !== a.state);
+}
+
 /** Every time the Work Item arrived in a Column (by being added, moved, or derived), in order. */
-function arrivalsOf(history: HistoryEntry[], workItemId: WorkItemId): { at: Date; state: State; columnId: ColumnId }[] {
+function arrivalsOf(history: HistoryEntry[], workItemId: WorkItemId): { at: Date; state: State; boardId: BoardId }[] {
   return history.flatMap((entry) =>
     (entry.kind === "workItemMoved" || entry.kind === "workItemAdded") && entry.workItemId === workItemId
-      ? [{ at: entry.at, state: entry.to.state, columnId: entry.to.columnId }]
+      ? [{ at: entry.at, state: entry.to.state, boardId: entry.to.boardId }]
       : [],
   );
 }

@@ -207,3 +207,44 @@ describe("Board metrics", () => {
     ]).toEqual([1, 1, 0]);
   });
 });
+
+describe("Metrics through Column changes", () => {
+  const week1 = [day(0), day(7)] as const;
+  const week2 = [day(7), day(14)] as const;
+  const addColumn = (id: string, state: "In Progress" | "Done"): Command => ({
+    kind: "addColumn",
+    boardId: "mri",
+    column: { id, name: id, state },
+    position: 99,
+  });
+  const finishedInWeek1 = [
+    [day(1), move("mri-1", "mri-doing")],
+    [day(3), move("mri-1", "mri-done")],
+  ] as [Date, Command][];
+
+  test("moving a Done Work Item to another Done Column does not change its Cycle Time", () => {
+    const { snapshot, history } = play(...finishedInWeek1, [day(8), addColumn("mri-shipped", "Done")], [day(9), move("mri-1", "mri-shipped")]);
+    expect(workItemMetrics(snapshot, history, "mri-1", day(15)).cycleTime).toBe(2 * DAY);
+  });
+
+  test("removing a Done Column does not move its Work Items' Throughput to a later period", () => {
+    const { snapshot, history } = play(
+      ...finishedInWeek1,
+      [day(8), addColumn("mri-shipped", "Done")],
+      [day(9), { kind: "removeColumn", columnId: "mri-done", destinationColumnId: "mri-shipped" }],
+    );
+    expect([
+      boardMetrics(snapshot, history, "mri", ...week1).throughput,
+      boardMetrics(snapshot, history, "mri", ...week2).throughput,
+    ]).toEqual([1, 0]);
+  });
+
+  test("WIP before a Column was removed still counts the Work Items that were in it", () => {
+    const { snapshot, history } = play(
+      [day(1), move("mri-1", "mri-doing")],
+      [day(4), addColumn("mri-building", "In Progress")],
+      [day(5), { kind: "removeColumn", columnId: "mri-doing", destinationColumnId: "mri-building" }],
+    );
+    expect(boardMetrics(snapshot, history, "mri", day(0), day(2)).wip).toBe(1);
+  });
+});
