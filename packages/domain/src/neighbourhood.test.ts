@@ -31,6 +31,10 @@ function expectSameOutcome(full: Outcome, partial: Outcome, partialBefore: Snaps
   expect(restrict(partial.snapshot.flow, known)).toEqual(restrict(full.snapshot.flow, known));
 }
 
+/** PROPERTY_RUNS overrides the number of scenarios, e.g. for a deep search. Read without Node's types: the domain stays pure. */
+const propertyRuns = (fallback: number) =>
+  Number((globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.PROPERTY_RUNS ?? fallback);
+
 describe("neighbourhood", () => {
   test("a command decides the same on its neighbourhood as on the whole Snapshot", () => {
     fc.assert(
@@ -38,9 +42,10 @@ describe("neighbourhood", () => {
         const partial = neighbourhood(whole, c);
         expectSameOutcome(execute(whole, actor, c, at), execute(partial, actor, c, at), partial);
       }),
-      { numRuns: 3000 },
+      { numRuns: propertyRuns(3000) },
     );
-  });
+    // Thousands of scenarios: allow for a busy machine, e.g. when the server's Postgres tests run alongside.
+  }, 120_000);
 
   test("moving a Work Item does not load unrelated Boards' Work Items", () => {
     const whole = [

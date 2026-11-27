@@ -1,5 +1,5 @@
-import type { Board, Flow, Rights, Snapshot } from "@kantban/domain";
-import type { Kysely, Transaction } from "kysely";
+import type { Board, Flow, HistoryEntry, Rights, Snapshot } from "@kantban/domain";
+import { sql, type Kysely, type Transaction } from "kysely";
 import type { Database } from "./schema.ts";
 
 /** A connection or a transaction: everything here runs inside whichever it is given. */
@@ -134,4 +134,89 @@ export async function readFlow(
 export async function readSnapshot(db: Queryable): Promise<Snapshot> {
   const [rights, flow] = await Promise.all([readRights(db), readFlow(db, { boards: "all", workItems: "all", dependencies: "all" })]);
   return { rights, flow };
+}
+
+/** Writes what changed between a loaded neighbourhood and the domain's result for it; untouched rows are left alone. */
+export async function writeChanges(db: Queryable, before: Snapshot, after: Snapshot): Promise<void> {
+  const sync = async <T extends keyof Database>(
+    table: T,
+    old: { id: string }[],
+    next: { id: string }[],
+    toRow: (x: never) => Record<string, unknown>,
+  ) => {
+    const oldById = new Map(old.map((x) => [x.id, JSON.stringify(toRow(x as never))]));
+    const changed = next.filter((x) => oldById.get(x.id) !== JSON.stringify(toRow(x as never)));
+    const removed = old.filter((x) => !next.some((n) => n.id === x.id)).map((x) => x.id);
+    if (removed.length > 0) await sql`DELETE FROM ${sql.table(table)} WHERE id = ANY(${removed})`.execute(db);
+    for (const x of changed) {
+      const row = toRow(x as never);
+      await db
+        .insertInto(table)
+        .values(row as never)
+        .onConflict((oc) => oc.column("id" as never).doUpdateSet(row as never))
+        .execute();
+    }
+  };
+
+  const [pathsBefore, pathsAfter] = [pathsOf(before.rights.organizations), pathsOf(after.rights.organizations)];
+  const organization = (paths: Map<string, string>) => (o: Organization) => rows.organization(o, paths.get(o.id)!);
+  // A moved Organization changes the path of its whole subtree, so compare with each side's own paths.
+  const oldOrganizations = before.rights.organizations.map((o) => ({ ...o, path: pathsBefore.get(o.id)! }));
+  const newOrganizations = after.rights.organizations.map((o) => ({ ...o, path: pathsAfter.get(o.id)! }));
+  await sync("organizations", oldOrganizations, newOrganizations, ((o: Organization & { path: string }) =>
+    organization(new Map([[o.id, o.path]]))(o)) as never);
+  await sync("grants", before.rights.grants, after.rights.grants, rows.grant as never);
+  const administrators = (s: Snapshot) => s.rights.systemAdministrators.map((id) => ({ id }));
+  const removedAdministrators = administrators(before).filter((a) => !after.rights.systemAdministrators.includes(a.id));
+  const addedAdministrators = administrators(after).filter((a) => !before.rights.systemAdministrators.includes(a.id));
+  for (const a of removedAdministrators) await db.deleteFrom("system_administrators").where("member_id", "=", a.id).execute();
+  for (const a of addedAdministrators) await db.insertInto("system_administrators").values({ member_id: a.id }).execute();
+
+  await sync("level_schemes", before.flow.levelSchemes, after.flow.levelSchemes, rows.levelScheme as never);
+  await sync("boards", before.flow.boards, after.flow.boards, rows.board as never);
+  const columnsOf = (s: Snapshot) => s.flow.boards.flatMap(rows.columns);
+  await sync("columns", columnsOf(before), columnsOf(after), ((c: { id: string }) => c) as never);
+  await sync("work_items", before.flow.workItems, after.flow.workItems, rows.workItem as never);
+  await sync("dependencies", before.flow.dependencies, after.flow.dependencies, rows.dependency as never);
+}
+
+/** Appends History, keeping the identities it concerns in indexed columns for audit and metrics queries. */
+export async function appendHistory(db: Queryable, entries: HistoryEntry[]): Promise<void> {
+  if (entries.length === 0) return;
+  const field = (entry: HistoryEntry, key: string): string | null => {
+    const value = (entry as Record<string, unknown>)[key];
+    return typeof value === "string" ? value : null;
+  };
+  await db
+    .insertInto("history")
+    .values(
+      entries.map((entry) => ({
+        at: entry.at,
+        actor: entry.actor,
+        kind: entry.kind,
+        payload: JSON.stringify(entry),
+        work_item_id: field(entry, "workItemId"),
+        board_id: field(entry, "boardId") ?? movedTo(entry),
+        organization_id: field(entry, "organizationId"),
+      })),
+    )
+    .execute();
+}
+
+/** The Board a Work Item moved to or was added on, for History entries that record a Position. */
+function movedTo(entry: HistoryEntry): string | null {
+  const to = (entry as { to?: unknown }).to;
+  return typeof to === "object" && to !== null && "boardId" in to && typeof to.boardId === "string" ? to.boardId : null;
+}
+
+/** History as stored, oldest first. */
+export async function readHistory(db: Queryable): Promise<HistoryEntry[]> {
+  const stored = await db.selectFrom("history").select("payload").orderBy("id").execute();
+  return stored.map(({ payload }) => reviveHistory(payload));
+}
+
+/** A History entry back from JSON: its `at` becomes a Date again. */
+export function reviveHistory(json: unknown): HistoryEntry {
+  const entry = json as HistoryEntry & { at: string | Date };
+  return { ...entry, at: new Date(entry.at) } as HistoryEntry;
 }
