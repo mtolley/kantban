@@ -2,6 +2,9 @@ export type OrganizationId = string;
 export type MemberId = string;
 export type GrantId = string;
 
+/** The actor recorded for changes kantban makes itself; never a Member. */
+export const SYSTEM: MemberId = "system";
+
 export type Role = "Viewer" | "Contributor" | "Board Manager" | "Organization Administrator";
 
 export type Rights = {
@@ -150,6 +153,7 @@ function integrityViolation(rights: Rights, command: RightsCommand): string | un
     case "grant":
       if (!organizationExists(command.organizationId)) return "No such Organization";
       if (rights.grants.some((g) => g.id === command.grantId)) return "A Grant with this identity already exists";
+      if (command.memberId === SYSTEM) return "kantban itself cannot be given Grants";
       return undefined;
     case "revoke":
       return undefined;
