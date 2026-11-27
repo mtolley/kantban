@@ -10,7 +10,11 @@ describe("Installing kantban", () => {
       installed.snapshot.rights.organizations,
       installed.snapshot.rights.accounts,
       permits(installed.snapshot.rights, "m-admin", { kind: "manageBoards", organizationId: "root" }),
-    ]).toEqual([[{ id: "root", parentId: null }], [{ memberId: "m-admin", username: "admin" }], { allowed: true }]);
+    ]).toEqual([[{ id: "root", parentId: null }], [{ memberId: "m-admin", username: "admin", disabled: false }], { allowed: true }]);
+  });
+
+  test("the first administrator's username follows the same rule as every other", () => {
+    expect(() => install({ rootOrganizationId: "root", administrator: { memberId: "m-admin", username: "Jane Doe" } }, at)).toThrow(/username/);
   });
 
   test("installing is recorded in History as done by kantban itself", () => {

@@ -51,8 +51,8 @@ export const base: Snapshot = {
     ],
     systemAdministrators: ["sam"],
     accounts: [
-      { memberId: "alice", username: "alice" },
-      { memberId: "sam", username: "sam" },
+      { memberId: "alice", username: "alice", disabled: false },
+      { memberId: "sam", username: "sam", disabled: false },
     ],
   },
   flow: {
@@ -136,6 +136,7 @@ export const command: fc.Arbitrary<Command> = fc.oneof(
     delegable: fc.boolean(),
   }),
   fc.record({ kind: fc.constant("resetLocalAccount" as const), memberId: pick([...MEMBERS, "m-new"]) }),
+  fc.record({ kind: fc.constant("disableLocalAccount" as const), memberId: pick([...MEMBERS, "m-new"]) }),
 );
 
 const levelOfBoard = (boardId: string) => {

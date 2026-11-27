@@ -17,7 +17,10 @@ export async function hashPassword(password: string): Promise<string> {
 /** A real hash of nothing in particular, so checking an unknown username costs as much as a known one. */
 const DECOY = hashPassword("decoy");
 
+/** Whether `password` matches `hash`. Always does the same work, even with no hash or an empty password. */
 export async function verifyPassword(password: string, hash: string | null | undefined): Promise<boolean> {
-  const matches = await argon2Verify({ password, hash: hash ?? (await DECOY) });
-  return matches && hash != null;
+  const usable = password !== "" && hash != null;
+  // The hashing library refuses an empty password, so check a stand-in against the decoy instead.
+  const matches = await argon2Verify({ password: usable ? password : "-", hash: usable ? hash : await DECOY });
+  return usable && matches;
 }

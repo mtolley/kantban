@@ -15,9 +15,9 @@ const start: Snapshot = {
     ],
     systemAdministrators: ["sam"],
     accounts: [
-      { memberId: "dana", username: "dana" },
-      { memberId: "olga", username: "olga" },
-      { memberId: "sam", username: "Sam.Admin" },
+      { memberId: "dana", username: "dana", disabled: false },
+      { memberId: "olga", username: "olga", disabled: false },
+      { memberId: "sam", username: "Sam.Admin", disabled: false },
     ],
   },
   flow: { levelSchemes: [], boards: [], workItems: [], dependencies: [] },
@@ -41,7 +41,7 @@ describe("Creating Local Accounts", () => {
     expect([
       result.snapshot.rights.accounts.find((a) => a.memberId === "m-ed"),
       permits(result.snapshot.rights, "m-ed", { kind: "contribute", organizationId: "mri" }),
-    ]).toEqual([{ memberId: "m-ed", username: "ed" }, { allowed: true }]);
+    ]).toEqual([{ memberId: "m-ed", username: "ed", disabled: false }, { allowed: true }]);
   });
 
   test("the first Grant follows the rules of any Grant: within scope, no escalation, Delegable", () => {
@@ -98,5 +98,70 @@ describe("Resetting Local Accounts", () => {
 
   test("only a Member with a Local Account can be reset", () => {
     expect(execute(withEd, "sam", { kind: "resetLocalAccount", memberId: "m-nobody" }, at)).toMatchObject({ ok: false });
+  });
+});
+
+describe("Roles must be real", () => {
+  test("a Grant with a role that does not exist is refused, even to a System Administrator", () => {
+    expect([
+      execute(start, "sam", { kind: "grant", grantId: "g-x", memberId: "dana", organizationId: "mri", role: "Superuser" as never, delegable: false }, at),
+      execute(start, "olga", create({ role: "Superuser" as never }), at),
+    ]).toMatchObject([{ ok: false, reason: expect.stringMatching(/role/i) }, { ok: false, reason: expect.stringMatching(/role/i) }]);
+  });
+});
+
+describe("Disabling Local Accounts", () => {
+  const withEd = (() => {
+    const r = execute(start, "olga", create({ organizationId: "medical", role: "Organization Administrator" }), at);
+    if (!r.ok) throw new Error(r.reason);
+    return r.snapshot;
+  })();
+  const disable = (memberId: string): Command => ({ kind: "disableLocalAccount", memberId });
+
+  test("anyone who may reset an account may disable it, which offboards its Member", () => {
+    const result = execute(withEd, "olga", disable("m-ed"), at);
+    if (!result.ok) throw new Error(result.reason);
+    expect([
+      result.snapshot.rights.accounts.find((a) => a.memberId === "m-ed")?.disabled,
+      permits(result.snapshot.rights, "m-ed", { kind: "view", organizationId: "mri" }).allowed,
+      result.history.map((h) => h.kind),
+    ]).toEqual([true, false, ["localAccountDisabled", "grantRevoked"]]);
+  });
+
+  test("whoever may not reset an account may not disable it either", () => {
+    expect(execute(withEd, "dana", disable("m-ed"), at)).toMatchObject({ ok: false });
+  });
+
+  test("nobody can disable their own account", () => {
+    const twoAdmins: Snapshot = {
+      ...start,
+      rights: { ...start.rights, systemAdministrators: ["sam", "sue"], accounts: [...start.rights.accounts, { memberId: "sue", username: "sue", disabled: false }] },
+    };
+    expect(execute(twoAdmins, "sam", disable("sam"), at)).toMatchObject({ ok: false, reason: expect.stringMatching(/own/) });
+  });
+
+  test("the last enabled System Administrator cannot be disabled", () => {
+    const twoAdmins: Snapshot = {
+      ...start,
+      rights: {
+        ...start.rights,
+        systemAdministrators: ["sam", "sue"],
+        accounts: [...start.rights.accounts, { memberId: "sue", username: "sue", disabled: false }],
+      },
+    };
+    const sueDisabled = execute(twoAdmins, "sam", disable("sue"), at);
+    if (!sueDisabled.ok) throw new Error(sueDisabled.reason);
+    const withThird: Snapshot = {
+      ...sueDisabled.snapshot,
+      rights: { ...sueDisabled.snapshot.rights, systemAdministrators: [...sueDisabled.snapshot.rights.systemAdministrators, "tom"] },
+    };
+    // Tom has no Local Account and Sue is disabled: Sam is the last enabled System Administrator.
+    expect(execute(withThird, "tom", disable("sam"), at)).toMatchObject({ ok: false, reason: expect.stringMatching(/last/) });
+  });
+
+  test("a disabled account cannot be disabled again", () => {
+    const once = execute(withEd, "olga", disable("m-ed"), at);
+    if (!once.ok) throw new Error(once.reason);
+    expect(execute(once.snapshot, "olga", disable("m-ed"), at)).toMatchObject({ ok: false });
   });
 });

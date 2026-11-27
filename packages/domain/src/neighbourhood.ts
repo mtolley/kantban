@@ -53,6 +53,7 @@ export function planFor(command: Command): LoadStep[] {
     case "moveOrganization":
       return [{ op: "subtreeWithLinks", organizationId: command.organizationId }];
     case "offboardMember":
+    case "disableLocalAccount":
       return [{ op: "ownedBy", memberId: command.memberId }];
 
     case "createBoard":

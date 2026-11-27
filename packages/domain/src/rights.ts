@@ -2,6 +2,9 @@ export type OrganizationId = string;
 export type MemberId = string;
 export type GrantId = string;
 
+/** Usernames use only letters, digits, dots, underscores and hyphens. */
+export const isValidUsername = (username: string): boolean => /^[A-Za-z0-9._-]+$/.test(username);
+
 /** The actor recorded for changes kantban makes itself; never a Member. */
 export const SYSTEM: MemberId = "system";
 
@@ -18,7 +21,7 @@ export type Rights = {
   }[];
   systemAdministrators: MemberId[];
   /** Local Accounts: their passwords are the server's concern and never appear here. */
-  accounts: { memberId: MemberId; username: string }[];
+  accounts: { memberId: MemberId; username: string; disabled: boolean }[];
 };
 
 export type Request =
@@ -146,7 +149,9 @@ function parentOf(rights: Rights, organizationId: OrganizationId): OrganizationI
 }
 
 function atLeast(role: Role, required: Role): boolean {
-  return ROLE_ORDER.indexOf(role) >= ROLE_ORDER.indexOf(required);
+  // An unknown role satisfies nothing and is satisfied by nothing.
+  const [held, needed] = [ROLE_ORDER.indexOf(role), ROLE_ORDER.indexOf(required)];
+  return held !== -1 && needed !== -1 && held >= needed;
 }
 
 /** True when `organizationId` is `scopeId` or one of its descendants. */
@@ -167,13 +172,14 @@ function integrityViolation(rights: Rights, command: RightsCommand): string | un
       if (!organizationExists(command.organizationId)) return "No such Organization";
       if (rights.grants.some((g) => g.id === command.grantId)) return "A Grant with this identity already exists";
       if (command.memberId === SYSTEM) return "kantban itself cannot be given Grants";
+      if (!ROLE_ORDER.includes(command.role)) return `There is no role called ${String(command.role)}`;
       return undefined;
     case "revoke":
       return undefined;
     case "createLocalAccount": {
       const asGrant = integrityViolation(rights, { ...command, kind: "grant" });
       if (asGrant !== undefined) return asGrant;
-      if (!/^[A-Za-z0-9._-]+$/.test(command.username)) {
+      if (!isValidUsername(command.username)) {
         return "A username may contain only letters, digits, dots, underscores and hyphens";
       }
       const taken = command.username.toLowerCase();
@@ -208,7 +214,7 @@ export function executeRights(rights: Rights, actor: MemberId, command: RightsCo
         ok: true,
         rights: {
           ...rights,
-          accounts: [...rights.accounts, { memberId, username }],
+          accounts: [...rights.accounts, { memberId, username, disabled: false }],
           grants: [...rights.grants, { id: grantId, memberId, organizationId, role, delegable }],
         },
       };

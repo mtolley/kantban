@@ -1,4 +1,4 @@
-import { SYSTEM, type MemberId, type OrganizationId } from "./rights.ts";
+import { SYSTEM, isValidUsername, type MemberId, type OrganizationId } from "./rights.ts";
 import type { Snapshot } from "./snapshot.ts";
 
 export type InstallHistoryEntry = {
@@ -15,13 +15,16 @@ export function install(
   { rootOrganizationId, administrator }: { rootOrganizationId: OrganizationId; administrator: { memberId: MemberId; username: string } },
   at: Date,
 ): { snapshot: Snapshot; history: InstallHistoryEntry[] } {
+  if (!isValidUsername(administrator.username)) {
+    throw new Error(`"${administrator.username}" is not a valid username: use only letters, digits, dots, underscores and hyphens`);
+  }
   return {
     snapshot: {
       rights: {
         organizations: [{ id: rootOrganizationId, parentId: null }],
         grants: [],
         systemAdministrators: [administrator.memberId],
-        accounts: [administrator],
+        accounts: [{ ...administrator, disabled: false }],
       },
       flow: { levelSchemes: [], boards: [], workItems: [], dependencies: [] },
     },

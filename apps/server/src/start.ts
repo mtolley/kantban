@@ -40,6 +40,7 @@ export async function start(env: Record<string, string | undefined> = process.en
   const db = connect(databaseUrl);
   const now = () => new Date();
   await prepare(db, { adminUsername: env.KANTBAN_ADMIN_USERNAME, adminPassword: env.KANTBAN_ADMIN_PASSWORD }, now);
-  const app = buildApp({ db, now });
+  const trustedProxies = (env.KANTBAN_TRUSTED_PROXIES ?? "").split(",").map((p) => p.trim()).filter(Boolean);
+  const app = buildApp({ db, now, trustedProxies });
   await app.listen({ host: env.HOST ?? "0.0.0.0", port: Number(env.PORT ?? 8080) });
 }

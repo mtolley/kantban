@@ -71,5 +71,7 @@ AI agents as participants, Classes of Service, Flow Efficiency, provisioning syn
 - In OIDC Login Mode, only System Administrators' Local Accounts work. Switching from Local to OIDC offers a one-time migration that matches Local Accounts to OIDC identities by email.
 - A Local Account has a unique, case-insensitive username (letters, digits, `.`, `_`, `-`). The only password rule is that it cannot be empty.
 - After three failed sign-ins for the same username from the same address, further attempts from that address are refused for 30 minutes. A failed sign-in never reveals whether the username exists. Sign-ins and failures are kept in a sign-in log, separate from History.
-- Disabling a Local Account offboards its Member, with the trigger "Local Account disabled".
+- Disabling a Local Account offboards its Member. Whoever may reset an account may disable it, except their own, and the last System Administrator with a working Local Account cannot be disabled.
+- Changing your own password ends your other Sessions; resetting or disabling an account ends all of its Sessions. Wrong current passwords count towards the same lockout as sign-in.
+- A Grant's role must be one of the four Roles.
 - No MFA in the prototype.

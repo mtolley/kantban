@@ -1,7 +1,7 @@
 import { executeBoard, type BoardCommand, type BoardHistoryEntry, type BoardOutcome } from "./boards.ts";
 import { executeDependency, type DependencyCommand, type DependencyHistoryEntry, type DependencyOutcome } from "./dependencies.ts";
 import type { InstallHistoryEntry } from "./install.ts";
-import { offboardMember, type MemberCommand, type MemberHistoryEntry } from "./members.ts";
+import { executeMember, type MemberCommand, type MemberHistoryEntry } from "./members.ts";
 import { breachesBetween, type BreachHistoryEntry } from "./wip.ts";
 import { executeFlow, levelOf, type Flow, type FlowCommand, type FlowHistoryEntry, type FlowOutcome, type Stamp } from "./flow.ts";
 import {
@@ -64,8 +64,9 @@ function apply(snapshot: Snapshot, actor: MemberId, command: Command, at: Date):
     case "addDependency":
     case "removeDependency":
       return withFlow(snapshot, executeDependency(snapshot, { at, actor }, command));
-    case "offboardMember": {
-      const result = offboardMember(snapshot.rights, snapshot.flow, { at, actor }, command);
+    case "offboardMember":
+    case "disableLocalAccount": {
+      const result = executeMember(snapshot.rights, snapshot.flow, { at, actor }, command);
       return result.ok ? { ok: true, snapshot: { rights: result.rights, flow: result.flow }, history: result.history } : result;
     }
     case "createBoard":

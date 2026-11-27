@@ -47,6 +47,8 @@ SQL loaders live in `apps/server/src/loaders/`. Each must return exactly the dom
 - Sign-in uses OIDC or Local Accounts according to Login Mode (ADR 0005).
 - Authentication is by opaque bearer token in the `Authorization` header; there are no cookies and no JWTs (ADR 0008). A Session's token expires after 12 hours idle or 7 days at most and is deleted on sign-out or offboarding.
 - On first start with an empty database, the server creates the Root Organization and one System Administrator's Local Account from `KANTBAN_ADMIN_USERNAME` and `KANTBAN_ADMIN_PASSWORD` (recorded in History as done by `system`), and refuses to start without them. Later starts ignore them.
+- Each Local Account has a credential version that moves on every password change, reset or disable; a token is good only for the version it was issued under, so no race can leave an old password with a working Session. Attempts at a password for one username and address queue behind a Postgres advisory lock, so parallel guesses cannot outrun the lockout.
+- Behind a load balancer, `KANTBAN_TRUSTED_PROXIES` lists the proxies whose `X-Forwarded-For` is believed, so lockout sees real client addresses.
 - Local Account passwords are stored only as Argon2id hashes (a WebAssembly implementation) and never enter the domain or History.
 - Integrations use Personal Access Tokens: they act as the Member who created them, are shown once and stored only as a hash, expire within a year, and can be revoked by their Member or a System Administrator. Creating and revoking them is recorded in History.
 
