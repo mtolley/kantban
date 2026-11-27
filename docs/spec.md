@@ -22,7 +22,9 @@ The primary user is the portfolio manager, looking at flow across many teams in 
 - Levels come from the Level Scheme of the nearest ancestor Organization that defines one, and descendants cannot change them.
 - A Work Item's parent must be at the next Level up in the same Level Scheme, and may be in any Organization.
 - Derived State of a Work Item with children: Done if all children are Done; In Progress if any child is In Progress or Done; otherwise Not Started. Adding a child to a Done parent Reopens it.
-- Work Items without children are moved by hand.
+- Work Items without children are moved by hand. Archived children are ignored: a Work Item whose children are all Archived is moved by hand again, from wherever it is.
+- When a Work Item's derived State changes, it moves to the first Column on its Board mapped to the new State. It can be dragged by hand between Columns of its current State, but never into a Column of a different State.
+- Moving, adding, re-parenting and archiving Work Items requires Contributor on the Board's Organization. The domain checks this itself.
 - Each Board shows exactly one Level and belongs to exactly one Organization. An Organization may have many Boards.
 - Within a Column, Work Items are ordered by hand; the top item is the next to pull.
 - WIP Limits apply per Column and optionally per Board. They are soft: exceeding one is allowed and recorded as a Breach (ADR 0001).
