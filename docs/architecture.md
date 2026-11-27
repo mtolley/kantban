@@ -12,7 +12,7 @@ A pnpm workspace monorepo, TypeScript throughout:
 
 ## API
 
-REST under a `/v1` path prefix; changes within a version are additive only. Resources are modelled the way integrators expect (`GET /v1/boards/{id}`, `POST /v1/boards/{id}/work-items`, `PATCH /v1/work-items/{id}`, `POST /v1/organizations/{id}/grants`, …), and each write endpoint maps to exactly one domain command. The API is code-first: Zod schemas validate requests and provide TypeScript types, and the OpenAPI spec is generated from them.
+REST under a `/v1` path prefix; changes within a version are additive only. Resources are modelled the way integrators expect (`GET /v1/boards/{id}`, `POST /v1/boards/{id}/work-items`, `PATCH /v1/work-items/{id}`, `POST /v1/organizations/{id}/grants`, …), and each write endpoint maps to exactly one domain command. Moving and reordering are action sub-resources (`POST /v1/work-items/{id}/move`, `…/reorder`) so that each stays one command. The OpenAPI document is served at `/v1/openapi.json`, generated from the same Zod schemas that validate every request and response. The domain classifies each refusal, and the API answers `forbidden` with 403, `notFound` with 404, `conflict` with 409 and `invalid` with 422; a Board the Member cannot see is a 404, so its existence does not leak. The API is code-first: Zod schemas validate requests and provide TypeScript types, and the OpenAPI spec is generated from them.
 
 ## Data
 
