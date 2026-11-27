@@ -1,0 +1,50 @@
+# kantban architecture
+
+Technical decisions for the prototype. Domain rules are in [spec.md](./spec.md), terms in [GLOSSARY.md](../GLOSSARY.md), and trade-offs in [adr/](./adr).
+
+## Code layout
+
+A pnpm workspace monorepo, TypeScript throughout:
+
+- `packages/domain`: pure domain logic with no I/O (ADR 0004).
+- `apps/server`: Fastify HTTP API, persistence, sign-in, live updates.
+- `apps/web`: React single-page app built with Vite and served by the server.
+
+## API
+
+REST under a `/v1` path prefix; changes within a version are additive only. The API is code-first: Zod schemas validate requests and provide TypeScript types, and the OpenAPI spec is generated from them.
+
+## Data
+
+- Postgres only (ADR 0003).
+- Current-state tables plus History, written in the same transaction (ADR 0002).
+- Derived State is recomputed in the same transaction as the change, walking up every ancestor (one per Level). Each ancestor's change gets its own History entry.
+- Flow metrics are computed from History when they are viewed. Caching can be added if they prove slow.
+- The Organization tree is stored as `ltree` paths with a GiST index. Visibility is a single indexed query over the descendants of a Member's Granted Organizations. Moving an Organization rewrites its subtree's paths in the same transaction.
+
+## Runtime
+
+- The server is stateless: sessions live in Postgres, and replicas coordinate only through Postgres.
+- Boards update live via Server-Sent Events. Changes are announced with Postgres `LISTEN/NOTIFY` so every replica receives them, and each event is filtered by what its recipient can see.
+- Sign-in uses OIDC or Local Accounts according to Login Mode (ADR 0005).
+
+## Deliverables
+
+- **Container image**: server plus built web app, published to GitHub Container Registry. The customer supplies Postgres.
+- **docker-compose.yml**: the image plus Postgres, for evaluation.
+- **Helm chart**: runs any number of stateless replicas. It bundles Postgres by default as a simple StatefulSet on the official `postgres` image, for easy evaluation; `postgresql.enabled: false` switches to an external database for production. The chart's install notes warn that the bundled database is for evaluation only.
+- **Local distribution**: a zipped directory per platform (linux-x64, linux-arm64, macOS-arm64, windows-x64) containing a pinned Node runtime, the server, the built web app and launch scripts (`kantban`, `kantban.cmd`). Nothing needs to be installed first; it is not packaged as a single executable. By default it runs with embedded PGlite in evaluation/single-user mode, clearly labelled not for production. `--database-url` points it at a real Postgres instead.
+
+## Dependencies
+
+Prefer pure-JS or WebAssembly packages over native add-ons (e.g. Argon2), so every platform's distribution can be built on one Linux CI runner. A native add-on is acceptable when genuinely needed, at the cost of per-platform builds.
+
+## Testing
+
+- `packages/domain`: in-memory unit tests, no database.
+- `apps/server`: tests against real Postgres in Docker through Testcontainers. Migrations run once into a template database, and each test file gets a fresh copy.
+
+## CI (GitHub Actions)
+
+- **Every pull request**: lint (including the ADR 0004 import rule), typecheck, domain tests, server tests, web build.
+- **Version tags**: build the zipped distributions, publish the container image, and package the Helm chart.

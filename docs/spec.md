@@ -38,8 +38,16 @@ Shown at every Level, computed from History (ADR 0002): Throughput, Cycle Time, 
 - **Re-parenting a Work Item**: allowed within its Level Scheme. The derived States of both the old and new parents update.
 - **Moving a Work Item to another Board**: allowed between Boards at the same Level. It lands in the first Column mapped to its current State and keeps its History.
 - **Archiving**: nothing is deleted. Archived items are hidden and excluded from metrics going forward. Archiving a parent detaches its children rather than archiving them.
-- **Leavers**: a Member disabled in the identity provider is detected at sign-in. Their Grants are revoked and they are removed as Owner from Work Items that are not Done.
+- **Leavers**: a Member disabled in the identity provider (or a disabled Local Account) is detected at sign-in. Their Grants are revoked and they are removed as Owner from Work Items that are not Done.
 
 ## Out of scope for the prototype
 
-AI agents as participants, Classes of Service, Flow Efficiency, provisioning sync from the identity provider, legal purge of History, and custom Roles.
+AI agents as participants, Classes of Service, Flow Efficiency, provisioning sync from the identity provider, SAML, MFA, legal purge of History, and custom Roles.
+
+## Sign-in
+
+- Login Mode is set install-wide by a System Administrator (ADR 0005).
+- In Local Login Mode, creating a Local Account means making its first Grant, so it requires a Delegable Grant and follows the usual Grant rules.
+- A Local Account can be reset or disabled only by a System Administrator, or by someone whose Delegable Grants cover every Organization where that account holds a Grant, at the same Role or higher.
+- In OIDC Login Mode, only System Administrators' Local Accounts work. Switching from Local to OIDC offers a one-time migration that matches Local Accounts to OIDC identities by email.
+- No MFA in the prototype. Passwords are hashed with Argon2.

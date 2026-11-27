@@ -45,6 +45,16 @@ _Avoid_: Admin option, Grant option
 A person who holds at least one Grant; holding a Grant on an Organization is what it means to belong to it.
 _Avoid_: User, Resource, Assignee
 
+## Sign-in
+
+**Login Mode**:
+The install-wide choice of how Members sign in: Local or OIDC.
+_Avoid_: Auth mode, SSO toggle
+
+**Local Account**:
+A username-and-password login managed by kantban itself; in OIDC Login Mode only System Administrators' Local Accounts can be used.
+_Avoid_: Internal user, Native account, Password user
+
 ## Flow
 
 **Level**:
