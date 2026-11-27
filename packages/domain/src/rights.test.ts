@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { execute, permits, type Command, type Rights, type Role } from "./index.ts";
 
-const noWork = { levelSchemes: [], boards: [], workItems: [] };
+const noWork = { levelSchemes: [], boards: [], workItems: [], dependencies: [] };
 const at = new Date("2026-12-01T09:00:00Z");
 /** Executes a command against these Rights, with no Work Items involved. */
 const executeAs = (rights: Rights, actor: string, command: Command) => execute({ rights, flow: noWork }, actor, command, at);

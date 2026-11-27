@@ -1,4 +1,4 @@
-import { stateOf, type BoardId, type State, type WorkItemId } from "./flow.ts";
+import { descendantsOf, stateOf, type BoardId, type State, type WorkItemId } from "./flow.ts";
 import type { HistoryEntry, Snapshot } from "./snapshot.ts";
 
 /** Durations are in milliseconds. Archived Work Items have no metrics at all. */
@@ -9,6 +9,8 @@ export type WorkItemMetrics = {
   age?: number;
   /** How many times the Work Item has left Done. */
   reopens?: number;
+  /** How long each open Dependency of this Work Item or its descendants has been open. */
+  openDependencies?: number[];
 };
 
 export function workItemMetrics(
@@ -26,8 +28,10 @@ export function workItemMetrics(
   const reopens = transitions.filter((t, i) => i > 0 && transitions[i - 1]?.state === "Done").length;
   const isDone = stateOf(snapshot.flow, workItemId) === "Done";
 
+  const family = new Set([workItemId, ...descendantsOf(snapshot.flow, workItemId)]);
   return {
     reopens,
+    openDependencies: openDependencyAges(snapshot, history, family, now),
     ...(isDone && firstStart !== undefined && lastDone !== undefined
       ? { cycleTime: lastDone.at.getTime() - firstStart.at.getTime() }
       : {}),
@@ -42,6 +46,8 @@ export type BoardMetrics = {
   wip: number;
   /** Times a WIP Limit on this Board (its own or a Column's) was first exceeded within [from, to). */
   breaches: number;
+  /** How long each open Dependency of this Board's Work Items had been open, just before `to`. */
+  openDependencies: number[];
 };
 
 export function boardMetrics(
@@ -68,7 +74,33 @@ export function boardMetrics(
     (entry) => entry.kind === "wipLimitBreached" && entry.boardId === boardId && entry.at >= from && entry.at < to,
   ).length;
 
-  return { throughput, wip, breaches };
+  const onThisBoard = new Set(counted.filter((w) => w.boardId === boardId).map((w) => w.id));
+  return { throughput, wip, breaches, openDependencies: openDependencyAges(snapshot, history, onThisBoard, to) };
+}
+
+/**
+ * How long each Dependency of the given dependents had been open just before `at`.
+ * Read from History, so a Dependency removed later still counts for earlier moments.
+ * A Dependency is open while the Work Item it depends on is not Done; it is open since it was created,
+ * or since that Work Item last left Done, whichever is later. Archived Work Items take no part.
+ */
+function openDependencyAges(snapshot: Snapshot, history: HistoryEntry[], dependents: Set<WorkItemId>, at: Date): number[] {
+  const archived = new Set(snapshot.flow.workItems.filter((w) => w.archived).map((w) => w.id));
+  const existing = new Map<string, { dependsOnId: WorkItemId; since: Date }>();
+  for (const entry of history) {
+    if (entry.at >= at) continue;
+    if (entry.kind === "dependencyAdded" && dependents.has(entry.dependentId) && !archived.has(entry.dependentId)) {
+      if (!archived.has(entry.dependsOnId)) existing.set(entry.dependencyId, { dependsOnId: entry.dependsOnId, since: entry.at });
+    }
+    if (entry.kind === "dependencyRemoved") existing.delete(entry.dependencyId);
+  }
+  return [...existing.values()].flatMap(({ dependsOnId, since }) => {
+    const before = transitionsOf(history, dependsOnId).filter((t) => t.at < at);
+    if (before.at(-1)?.state === "Done") return [];
+    const lastLeftDone = before.findLast((t, i) => i > 0 && before[i - 1]?.state === "Done");
+    const openSince = lastLeftDone !== undefined && lastLeftDone.at > since ? lastLeftDone.at : since;
+    return [at.getTime() - openSince.getTime()];
+  });
 }
 
 /**

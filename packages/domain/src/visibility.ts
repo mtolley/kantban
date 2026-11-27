@@ -1,4 +1,4 @@
-import type { WorkItemId } from "./flow.ts";
+import { descendantsOf, type WorkItemId } from "./flow.ts";
 import { permits, type MemberId } from "./rights.ts";
 import type { Snapshot } from "./snapshot.ts";
 
@@ -8,7 +8,7 @@ export type Visibility = "full" | "summary" | "none";
 export function visibilityOf(snapshot: Snapshot, member: MemberId, workItemId: WorkItemId): Visibility {
   if (seesFully(snapshot, member, workItemId)) return "full";
   // Up and down the chain at any depth, never sideways (to an ancestor's other children).
-  const linked = [...ancestorsOf(snapshot, workItemId), ...descendantsOf(snapshot, workItemId)];
+  const linked = [...ancestorsOf(snapshot, workItemId), ...descendantsOf(snapshot.flow, workItemId)];
   return linked.some((id) => seesFully(snapshot, member, id)) ? "summary" : "none";
 }
 
@@ -22,10 +22,7 @@ function ancestorsOf(snapshot: Snapshot, workItemId: WorkItemId): WorkItemId[] {
   return ancestors;
 }
 
-function descendantsOf(snapshot: Snapshot, workItemId: WorkItemId): WorkItemId[] {
-  const children = snapshot.flow.workItems.filter((w) => w.parentId === workItemId).map((w) => w.id);
-  return [...children, ...children.flatMap((id) => descendantsOf(snapshot, id))];
-}
+
 
 function seesFully(snapshot: Snapshot, member: MemberId, workItemId: WorkItemId): boolean {
   const item = snapshot.flow.workItems.find((w) => w.id === workItemId);

@@ -8,6 +8,7 @@ export type LevelId = string;
 export type BoardId = string;
 export type ColumnId = string;
 export type WorkItemId = string;
+export type DependencyId = string;
 
 export type Flow = {
   levelSchemes: { id: string; organizationId: OrganizationId; levels: LevelId[] }[];
@@ -34,6 +35,8 @@ export type Flow = {
     /** The Members working on it; informational only. */
     owners: MemberId[];
   }[];
+  /** `dependentId` needs `dependsOnId` to finish first; a flag, never a block (ADR 0001). */
+  dependencies: { id: DependencyId; dependentId: WorkItemId; dependsOnId: WorkItemId }[];
 };
 
 export type FlowCommand =
@@ -495,6 +498,12 @@ function rankAt(flow: Flow, columnId: ColumnId, beforeId: WorkItemId | null, pla
   const index = others.findIndex((w) => w.id === beforeId);
   if (index === -1) return undefined;
   return rankBetween(others[index - 1]?.rank ?? null, others[index]!.rank);
+}
+
+/** Every Work Item below this one, at any depth. */
+export function descendantsOf(flow: Flow, workItemId: WorkItemId): WorkItemId[] {
+  const children = flow.workItems.filter((w) => w.parentId === workItemId).map((w) => w.id);
+  return [...children, ...children.flatMap((id) => descendantsOf(flow, id))];
 }
 
 export function parentOf(flow: Flow, workItemId: WorkItemId): WorkItemId | null | undefined {

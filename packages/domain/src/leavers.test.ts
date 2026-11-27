@@ -28,7 +28,7 @@ const start: Snapshot = {
     ],
     systemAdministrators: ["sam"],
   },
-  flow: {
+  flow: { dependencies: [],
     levelSchemes: [{ id: "scheme", organizationId: "root", levels: ["story"] }],
     boards: [
       {

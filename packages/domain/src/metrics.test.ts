@@ -21,7 +21,7 @@ const start: Snapshot = {
     grants: [{ id: "g-alice", memberId: "alice", organizationId: "root", role: "Board Manager", delegable: false }],
     systemAdministrators: [],
   },
-  flow: {
+  flow: { dependencies: [],
     levelSchemes: [{ id: "scheme", organizationId: "root", levels: ["initiative", "story"] }],
     boards: [
       { id: "programme", organizationId: "imaging", name: "Board", levelId: "initiative", columns: columns("programme") },

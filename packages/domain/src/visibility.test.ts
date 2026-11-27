@@ -47,7 +47,7 @@ const snapshot: Snapshot = {
     ],
     systemAdministrators: [],
   },
-  flow: {
+  flow: { dependencies: [],
     levelSchemes: [{ id: "scheme", organizationId: "root", levels: ["portfolio", "initiative", "story"] }],
     boards: [
       board("portfolio-board", "portfolio", "portfolio"),

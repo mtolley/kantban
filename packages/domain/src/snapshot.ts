@@ -1,4 +1,5 @@
 import { executeBoard, type BoardCommand, type BoardHistoryEntry, type BoardOutcome } from "./boards.ts";
+import { executeDependency, type DependencyCommand, type DependencyHistoryEntry, type DependencyOutcome } from "./dependencies.ts";
 import { offboardMember, type MemberCommand, type MemberHistoryEntry } from "./members.ts";
 import { breachesBetween, type BreachHistoryEntry } from "./wip.ts";
 import { executeFlow, levelOf, type Flow, type FlowCommand, type FlowHistoryEntry, type FlowOutcome, type Stamp } from "./flow.ts";
@@ -16,7 +17,7 @@ import {
 /** Everything the domain decides over: who may do what, and the work itself. */
 export type Snapshot = { rights: Rights; flow: Flow };
 
-export type Command = RightsCommand | FlowCommand | BoardCommand | MemberCommand;
+export type Command = RightsCommand | FlowCommand | BoardCommand | MemberCommand | DependencyCommand;
 
 export type RightsHistoryEntry = Stamp &
   (
@@ -32,7 +33,8 @@ export type HistoryEntry =
   | RightsHistoryEntry
   | BoardHistoryEntry
   | BreachHistoryEntry
-  | MemberHistoryEntry;
+  | MemberHistoryEntry
+  | DependencyHistoryEntry;
 
 export type Outcome = { ok: true; snapshot: Snapshot; history: HistoryEntry[] } | { ok: false; reason: string };
 
@@ -53,6 +55,9 @@ function apply(snapshot: Snapshot, actor: MemberId, command: Command, at: Date):
     case "createOrganization":
     case "moveOrganization":
       return applyRights(snapshot, actor, command, at);
+    case "addDependency":
+    case "removeDependency":
+      return withFlow(snapshot, executeDependency(snapshot, { at, actor }, command));
     case "offboardMember": {
       const result = offboardMember(snapshot.rights, snapshot.flow, { at, actor }, command);
       return result.ok ? { ok: true, snapshot: { rights: result.rights, flow: result.flow }, history: result.history } : result;
@@ -92,7 +97,7 @@ function applyRights(snapshot: Snapshot, actor: MemberId, command: RightsCommand
   };
 }
 
-function withFlow(snapshot: Snapshot, result: BoardOutcome | FlowOutcome): Outcome {
+function withFlow(snapshot: Snapshot, result: BoardOutcome | FlowOutcome | DependencyOutcome): Outcome {
   return result.ok ? { ok: true, snapshot: { ...snapshot, flow: result.flow }, history: result.history } : result;
 }
 

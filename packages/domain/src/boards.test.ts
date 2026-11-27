@@ -16,7 +16,7 @@ const empty: Snapshot = {
     ],
     systemAdministrators: [],
   },
-  flow: {
+  flow: { dependencies: [],
     levelSchemes: [{ id: "scheme", organizationId: "root", levels: ["initiative", "story"] }],
     boards: [],
     workItems: [],

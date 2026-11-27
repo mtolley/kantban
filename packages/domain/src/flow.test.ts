@@ -20,7 +20,7 @@ const rights: Rights = {
   systemAdministrators: [],
 };
 
-const flow: Flow = {
+const flow: Flow = { dependencies: [],
   levelSchemes: [{ id: "scheme", organizationId: "root", levels: ["initiative", "story"] }],
   boards: [
     {
