@@ -1,6 +1,8 @@
 import { permits, type MemberId, type OrganizationId, type Rights } from "./rights.ts";
 
-export type State = "Not Started" | "In Progress" | "Done";
+/** The fixed States every Column maps to, in flow order. */
+export const STATES = ["Not Started", "In Progress", "Done"] as const;
+export type State = (typeof STATES)[number];
 export type LevelId = string;
 export type BoardId = string;
 export type ColumnId = string;
@@ -61,7 +63,7 @@ export type FlowHistoryEntry =
 export type FlowOutcome = { ok: true; flow: Flow; history: FlowHistoryEntry[] } | { ok: false; reason: string };
 
 /** Who did it and when: stamped on every History entry a command produces. */
-type Stamp = { actor: MemberId; at: Date };
+export type Stamp = { actor: MemberId; at: Date };
 
 export function executeFlow(
   rights: Rights,
@@ -119,7 +121,7 @@ function addWorkItem(
   if (flow.workItems.some((w) => w.id === command.workItemId)) {
     return { ok: false, reason: "A Work Item with this identity already exists" };
   }
-  const board = flow.boards.find((b) => b.columns.some((c) => c.id === command.columnId));
+  const board = boardOfColumn(flow, command.columnId);
   const column = board?.columns.find((c) => c.id === command.columnId);
   if (board === undefined || column === undefined) return { ok: false, reason: "No such Column" };
   const decision = permits(rights, stamp.actor, { kind: "contribute", organizationId: board.organizationId });
@@ -243,7 +245,12 @@ function moveWorkItemToBoard(
   return { ok: true, flow: moved.flow, history: moved.history };
 }
 
-type Board = Flow["boards"][number];
+export type Board = Flow["boards"][number];
+
+/** The Board a Column belongs to. */
+export function boardOfColumn(flow: Flow, columnId: ColumnId): Board | undefined {
+  return flow.boards.find((b) => b.columns.some((c) => c.id === columnId));
+}
 
 /** Why `parentId` cannot parent a Work Item on `childBoard`; undefined if it can. */
 function parentProblem(
@@ -296,14 +303,15 @@ export function columnOf(flow: Flow, workItemId: WorkItemId): ColumnId | undefin
   return flow.workItems.find((w) => w.id === workItemId)?.columnId;
 }
 
-type Change = { flow: Flow; history: FlowHistoryEntry[] };
+export type Change = { flow: Flow; history: FlowHistoryEntry[] };
 type Refusal = Extract<FlowOutcome, { ok: false }>;
 const refused = (result: Change | Refusal): result is Refusal => "ok" in result;
 
-function move(flow: Flow, workItemId: WorkItemId, columnId: ColumnId, derived: boolean, stamp: Stamp): Change {
+/** Puts a Work Item in a Column (on whichever Board holds it), recording the move. */
+export function move(flow: Flow, workItemId: WorkItemId, columnId: ColumnId, derived: boolean, stamp: Stamp): Change {
   const fromColumnId = columnOf(flow, workItemId);
   const fromState = stateOf(flow, workItemId);
-  const boardId = flow.boards.find((b) => b.columns.some((c) => c.id === columnId))?.id;
+  const boardId = boardOfColumn(flow, columnId)?.id;
   const after: Flow = {
     ...flow,
     workItems: flow.workItems.map((w) => (w.id === workItemId ? { ...w, columnId, boardId: boardId ?? w.boardId } : w)),

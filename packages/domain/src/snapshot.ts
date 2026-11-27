@@ -1,6 +1,6 @@
-import { executeBoard, type BoardCommand, type BoardHistoryEntry } from "./boards.ts";
+import { executeBoard, type BoardCommand, type BoardHistoryEntry, type BoardOutcome } from "./boards.ts";
 import { breachesBetween, type BreachHistoryEntry } from "./wip.ts";
-import { executeFlow, levelOf, type Flow, type FlowCommand, type FlowHistoryEntry } from "./flow.ts";
+import { executeFlow, levelOf, type Flow, type FlowCommand, type FlowHistoryEntry, type FlowOutcome, type Stamp } from "./flow.ts";
 import {
   executeRights,
   isWithin,
@@ -17,8 +17,6 @@ export type Snapshot = { rights: Rights; flow: Flow };
 
 export type Command = RightsCommand | FlowCommand | BoardCommand;
 
-type Stamp = { at: Date; actor: MemberId };
-
 export type RightsHistoryEntry = Stamp &
   (
     | { kind: "grantMade"; grantId: GrantId; memberId: MemberId; organizationId: OrganizationId; role: Role; delegable: boolean }
@@ -32,42 +30,56 @@ export type HistoryEntry = FlowHistoryEntry | RightsHistoryEntry | BoardHistoryE
 
 export type Outcome = { ok: true; snapshot: Snapshot; history: HistoryEntry[] } | { ok: false; reason: string };
 
-const RIGHTS_COMMANDS = new Set<Command["kind"]>(["grant", "revoke", "createOrganization", "moveOrganization"]);
-const isRightsCommand = (command: Command): command is RightsCommand => RIGHTS_COMMANDS.has(command.kind);
-const BOARD_COMMANDS = new Set<Command["kind"]>(["createBoard", "addColumn", "renameColumn", "reorderColumns", "remapColumn", "removeColumn", "setWipLimit"]);
-const isBoardCommand = (command: Command): command is BoardCommand => BOARD_COMMANDS.has(command.kind);
-
 /** Applies one command, checking every rule that governs it, and returns the new Snapshot and its History. */
 export function execute(snapshot: Snapshot, actor: MemberId, command: Command, at: Date): Outcome {
   const result = apply(snapshot, actor, command, at);
-  if (!result.ok) return result;
+  if (!result.ok || result.snapshot.flow === snapshot.flow) return result;
   // Breaches are detected here, once, so that every possible cause is covered.
   const breaches = breachesBetween(snapshot.flow, result.snapshot.flow, { at, actor });
   return { ...result, history: [...result.history, ...breaches] };
 }
 
+/** Routes a command to the module that owns it. A command kind with no case here fails to compile. */
 function apply(snapshot: Snapshot, actor: MemberId, command: Command, at: Date): Outcome {
-  if (isRightsCommand(command)) {
-    const result = executeRights(snapshot.rights, actor, command);
-    if (!result.ok) return result;
-    if (command.kind === "moveOrganization") {
-      const problem = strandedLinks(snapshot, result.rights, command.organizationId);
-      if (problem !== undefined) return { ok: false, reason: problem };
-    }
-    return {
-      ok: true,
-      snapshot: { ...snapshot, rights: result.rights },
-      history: rightsHistory(snapshot.rights, command, { at, actor }),
-    };
+  switch (command.kind) {
+    case "grant":
+    case "revoke":
+    case "createOrganization":
+    case "moveOrganization":
+      return applyRights(snapshot, actor, command, at);
+    case "createBoard":
+    case "addColumn":
+    case "renameColumn":
+    case "reorderColumns":
+    case "remapColumn":
+    case "removeColumn":
+    case "setWipLimit":
+      return withFlow(snapshot, executeBoard(snapshot.rights, snapshot.flow, actor, command, at));
+    case "moveWorkItem":
+    case "addWorkItem":
+    case "reparentWorkItem":
+    case "archiveWorkItem":
+    case "moveWorkItemToBoard":
+      return withFlow(snapshot, executeFlow(snapshot.rights, snapshot.flow, actor, command, at));
   }
-  if (isBoardCommand(command)) {
-    const result = executeBoard(snapshot.rights, snapshot.flow, actor, command, at);
-    if (!result.ok) return result;
-    return { ok: true, snapshot: { ...snapshot, flow: result.flow }, history: result.history };
-  }
-  const result = executeFlow(snapshot.rights, snapshot.flow, actor, command, at);
+}
+
+function applyRights(snapshot: Snapshot, actor: MemberId, command: RightsCommand, at: Date): Outcome {
+  const result = executeRights(snapshot.rights, actor, command);
   if (!result.ok) return result;
-  return { ok: true, snapshot: { ...snapshot, flow: result.flow }, history: result.history };
+  if (command.kind === "moveOrganization") {
+    const problem = strandedLinks(snapshot, result.rights, command.organizationId);
+    if (problem !== undefined) return { ok: false, reason: problem };
+  }
+  return {
+    ok: true,
+    snapshot: { ...snapshot, rights: result.rights },
+    history: rightsHistory(snapshot.rights, command, { at, actor }),
+  };
+}
+
+function withFlow(snapshot: Snapshot, result: BoardOutcome | FlowOutcome): Outcome {
+  return result.ok ? { ok: true, snapshot: { ...snapshot, flow: result.flow }, history: result.history } : result;
 }
 
 /**
