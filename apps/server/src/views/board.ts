@@ -1,4 +1,4 @@
-import { permits, stateOf, workItemMetrics, workItemsIn, type MemberId, type Snapshot, type State } from "@kantban/domain";
+import { permits, stateOf, workItemMetrics, workItemsIn, type MemberId, type Rights, type Snapshot, type State } from "@kantban/domain";
 import { readFlow, readRights, reviveHistory, type Queryable } from "../db/store.ts";
 
 export type Card = {
@@ -22,14 +22,23 @@ export type BoardView = {
   columns: { id: string; name: string; state: State; wipLimit: number | null; workItems: Card[] }[];
 };
 
+/** Whether a Member can see a Board; a Board that does not exist cannot be seen. */
+export async function canViewBoard(db: Queryable, boardId: string, member: MemberId): Promise<boolean> {
+  return canView(db, await readRights(db), boardId, member);
+}
+
+async function canView(db: Queryable, rights: Rights, boardId: string, member: MemberId): Promise<boolean> {
+  const board = await db.selectFrom("boards").select("organization_id").where("id", "=", boardId).executeTakeFirst();
+  return board !== undefined && permits(rights, member, { kind: "view", organizationId: board.organization_id }).allowed;
+}
+
 /**
  * A Board as a Member sees it, or undefined if they cannot see it (or it does not exist). The rows come from
  * SQL; every rule (who may see it, queue order, States, age) is the domain's.
  */
 export async function loadBoardView(db: Queryable, boardId: string, member: MemberId, now: Date): Promise<BoardView | undefined> {
   const rights = await readRights(db);
-  const board = await db.selectFrom("boards").select("organization_id").where("id", "=", boardId).executeTakeFirst();
-  if (board === undefined || !permits(rights, member, { kind: "view", organizationId: board.organization_id }).allowed) return undefined;
+  if (!(await canView(db, rights, boardId, member))) return undefined;
 
   const items = await db.selectFrom("work_items").select(["id", "parent_id"]).where("board_id", "=", boardId).where("archived", "=", false).execute();
   const parentIds = [...new Set(items.flatMap((w) => (w.parent_id === null ? [] : [w.parent_id])))];

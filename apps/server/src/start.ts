@@ -3,6 +3,7 @@ import { buildApp } from "./app.ts";
 import { connect, migrateToLatest, type Db } from "./db/connect.ts";
 import { appendHistory, seedSnapshot } from "./db/store.ts";
 import { uuidv7 } from "./ids.ts";
+import { listenForBoardChanges } from "./live/board-changes.ts";
 import { hashPassword } from "./passwords.ts";
 
 export type InstallSettings = { adminUsername?: string | undefined; adminPassword?: string | undefined; enterpriseName?: string | undefined };
@@ -45,6 +46,7 @@ export async function start(env: Record<string, string | undefined> = process.en
     now,
   );
   const trustedProxies = (env.KANTBAN_TRUSTED_PROXIES ?? "").split(",").map((p) => p.trim()).filter(Boolean);
-  const app = buildApp({ db, now, trustedProxies });
+  const changes = await listenForBoardChanges(databaseUrl);
+  const app = buildApp({ db, now, trustedProxies, changes });
   await app.listen({ host: env.HOST ?? "0.0.0.0", port: Number(env.PORT ?? 8080) });
 }

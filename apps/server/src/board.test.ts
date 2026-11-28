@@ -193,6 +193,7 @@ describe("The API describes itself", () => {
         "/v1/boards/{boardId}",
         "/v1/boards/{boardId}/column-order",
         "/v1/boards/{boardId}/columns",
+        "/v1/boards/{boardId}/events",
         "/v1/boards/{boardId}/wip-limit",
         "/v1/boards/{boardId}/work-items",
         "/v1/columns/{columnId}",

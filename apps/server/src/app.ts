@@ -6,7 +6,9 @@ import type { Db } from "./db/connect.ts";
 import { accountRoutes } from "./http/accounts.ts";
 import { adminRoutes } from "./http/admin.ts";
 import { boardRoutes } from "./http/boards.ts";
+import { eventRoutes } from "./http/events.ts";
 import type { Context } from "./http/context.ts";
+import type { BoardChanges } from "./live/board-changes.ts";
 import { sessionRoutes } from "./http/session.ts";
 
 /** The HTTP application. Everything it needs is passed in, so tests and the real server build it the same way. */
@@ -14,11 +16,17 @@ export function buildApp({
   db,
   now = () => new Date(),
   trustedProxies = [],
+  changes,
+  heartbeatMs = 30_000,
 }: {
   db: Db;
   now?: () => Date;
   /** Proxies whose X-Forwarded-For is believed, so lockout sees each client's real address. */
   trustedProxies?: string[];
+  /** Hears of committed changes to Boards; without it, Boards' event streams are unavailable. */
+  changes?: BoardChanges;
+  /** How often an open event stream re-checks access and keeps its connection alive. */
+  heartbeatMs?: number;
 }): FastifyInstance {
   const app = Fastify({ trustProxy: trustedProxies.length > 0 ? trustedProxies : false }).withTypeProvider<ZodTypeProvider>();
   // Zod schemas validate requests and responses and generate the OpenAPI document, so it cannot drift from the code.
@@ -43,6 +51,7 @@ export function buildApp({
     await routes.register(sessionRoutes(context));
     await routes.register(accountRoutes(context));
     await routes.register(boardRoutes(context));
+    await routes.register(eventRoutes(context, changes, heartbeatMs));
     await routes.register(adminRoutes(context));
   });
   app.get("/v1/openapi.json", { schema: { hide: true } }, async () => app.swagger());

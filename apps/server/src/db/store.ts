@@ -192,14 +192,17 @@ export async function writeChanges(db: Queryable, before: Snapshot, after: Snaps
   await sync("dependencies", before.flow.dependencies, after.flow.dependencies, rows.dependency as never);
 }
 
-/** Appends History, keeping the identities it concerns in indexed columns for audit and metrics queries. */
-export async function appendHistory(db: Queryable, entries: HistoryEntry[]): Promise<void> {
-  if (entries.length === 0) return;
+/**
+ * Appends History, keeping the identities it concerns in indexed columns for audit and metrics queries.
+ * Returns the position of the last entry appended, if any were.
+ */
+export async function appendHistory(db: Queryable, entries: HistoryEntry[]): Promise<number | undefined> {
+  if (entries.length === 0) return undefined;
   const field = (entry: HistoryEntry, key: string): string | null => {
     const value = (entry as Record<string, unknown>)[key];
     return typeof value === "string" ? value : null;
   };
-  await db
+  const appended = await db
     .insertInto("history")
     .values(
       entries.map((entry) => ({
@@ -212,7 +215,9 @@ export async function appendHistory(db: Queryable, entries: HistoryEntry[]): Pro
         organization_id: field(entry, "organizationId"),
       })),
     )
+    .returning("id")
     .execute();
+  return Math.max(...appended.map((row) => Number(row.id)));
 }
 
 /** The Board a Work Item moved to or was added on, for History entries that record a Position. */

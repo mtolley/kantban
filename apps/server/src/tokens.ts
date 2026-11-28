@@ -32,8 +32,11 @@ export async function issueSession(db: Queryable, memberId: string, now: Date, c
   return token;
 }
 
-/** The Member a bearer token belongs to, if it is current; using it keeps an idle Session alive. */
-export async function authenticate(db: Queryable, token: string, now: Date): Promise<string | undefined> {
+/**
+ * The Member a bearer token belongs to, if it is current. Using it keeps an idle Session alive, unless `use` is
+ * false: an open event stream re-checking its token is not activity.
+ */
+export async function authenticate(db: Queryable, token: string, now: Date, { use = true }: { use?: boolean } = {}): Promise<string | undefined> {
   const hash = hashOf(token);
   const found = await db
     .selectFrom("tokens")
@@ -49,7 +52,7 @@ export async function authenticate(db: Queryable, token: string, now: Date): Pro
     await db.deleteFrom("tokens").where("hash", "=", hash).execute();
     return undefined;
   }
-  await db.updateTable("tokens").set({ last_used_at: now }).where("hash", "=", hash).execute();
+  if (use) await db.updateTable("tokens").set({ last_used_at: now }).where("hash", "=", hash).execute();
   return found.member_id;
 }
 

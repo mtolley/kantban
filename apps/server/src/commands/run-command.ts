@@ -3,6 +3,7 @@ import type { Transaction } from "kysely";
 import type { Db } from "../db/connect.ts";
 import type { Database } from "../db/schema.ts";
 import { appendHistory, reviveHistory, writeChanges } from "../db/store.ts";
+import { announceBoardChanges, boardsTouched } from "../live/board-changes.ts";
 import { loadNeighbourhood } from "../loaders/neighbourhood.ts";
 import { serializable } from "../db/transactions.ts";
 
@@ -42,7 +43,9 @@ export async function runCommand(
     const result: CommandResult = outcome.ok ? { ok: true, history: outcome.history } : outcome;
     if (outcome.ok) {
       await writeChanges(tx, before, outcome.snapshot);
-      await appendHistory(tx, outcome.history);
+      const position = await appendHistory(tx, outcome.history);
+      // Announced in this transaction, so subscribers on every replica hear of it only once it commits (ADR 0009).
+      if (position !== undefined) await announceBoardChanges(tx, await boardsTouched(tx, before, outcome.snapshot, outcome.history), position);
       await options.alongside?.(tx);
     }
     if (idempotencyKey !== undefined) {
