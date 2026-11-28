@@ -1,6 +1,6 @@
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
-import { appendHistory } from "../db/store.ts";
+import { appendHistory, type Queryable } from "../db/store.ts";
 import { uuidv7 } from "../ids.ts";
 import { issuePersonalAccessToken, PERSONAL_ACCESS_TOKEN_DAYS } from "../tokens.ts";
 import { noContent, problem, signedInWithSession, text, type Context } from "./context.ts";
@@ -16,8 +16,9 @@ export const personalAccessTokenRoutes =
   (context: Context): FastifyPluginAsyncZod =>
   async (app) => {
     const { db, now } = context;
-    const isSystemAdministrator = async (memberId: string) =>
-      (await db.selectFrom("system_administrators").select("member_id").where("member_id", "=", memberId).executeTakeFirst()) !== undefined;
+    // Asked on whichever connection the caller is using: inside a transaction, that transaction.
+    const isSystemAdministrator = async (memberId: string, on: Queryable = db) =>
+      (await on.selectFrom("system_administrators").select("member_id").where("member_id", "=", memberId).executeTakeFirst()) !== undefined;
 
     app.post(
       "/v1/personal-access-tokens",
@@ -98,7 +99,7 @@ export const personalAccessTokenRoutes =
         const revoked = await db.transaction().execute(async (tx) => {
           const token = await tx.selectFrom("tokens").select(["member_id"]).where("id", "=", request.params.tokenId).executeTakeFirst();
           // Someone else's token does not exist for anyone but a System Administrator.
-          if (token === undefined || (token.member_id !== actor && !(await isSystemAdministrator(actor)))) return false;
+          if (token === undefined || (token.member_id !== actor && !(await isSystemAdministrator(actor, tx)))) return false;
           await tx.deleteFrom("tokens").where("id", "=", request.params.tokenId).execute();
           await appendHistory(tx, [{ at, actor, kind: "personalAccessTokenRevoked", memberId: token.member_id, tokenId: request.params.tokenId }]);
           return true;

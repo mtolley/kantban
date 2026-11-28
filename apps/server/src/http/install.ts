@@ -16,8 +16,9 @@ export const installRoutes =
 
     app.get(
       "/v1/login-mode",
-      { schema: { summary: "How Members sign in to this install; needs no Session", response: { 200: z.object({ mode: z.enum(["local", "oidc"]) }) } } },
-      async () => ({ mode: (await readInstall(db)).loginMode }),
+      { schema: { summary: "How Members sign in to this install; needs no Session", response: { 200: z.object({ mode: z.enum(["local", "oidc"]), evaluation: z.boolean() }) } } },
+      // `evaluation` is true on the embedded database: an install to try kantban with, not to rely on.
+      async () => ({ mode: (await readInstall(db)).loginMode, evaluation: context.evaluation === true }),
     );
 
     app.get(

@@ -13,13 +13,13 @@ The user said: take kantban through to the finished product. They authorised eve
 - [x] Personal Access Tokens (managing them takes a Session; they survive the Member's own password change but not a reset, disabling or offboarding).
 - [x] Login Mode and OIDC (ADR 0010): the migration takes a username-to-email map; a refused refresh ends the Session but does not offboard.
 - [x] `apps/web`: React + Vite single-page app, served by the server (`KANTBAN_WEB_ROOT`, or `apps/web/dist` beside it). Checked by hand in Chrome: sign-in, Board, drag and drop, live updates, Work Item panel, tree, Organization page.
-- [ ] Packaging and CI: Dockerfile, docker-compose, Helm chart, zipped distribution (PGlite), GitHub Actions, lint with the ADR 0004 rule.
+- [x] Packaging and CI: `pnpm dist` (esbuild bundle), Dockerfile, docker-compose, Helm chart, evaluation mode on PGlite, zip packaging script, GitHub Actions. Verified: the bundle in evaluation mode, the image under Docker Compose, `helm lint` and `helm template`. Not verified: the chart on a real cluster, `scripts/package-distribution.sh` (it downloads Node), and the workflows (never run on GitHub).
 - [ ] Final pass: code review, browser end-to-end test, README, tag `v1.0.0` locally.
 
 ## Where things stand
 
 - Everything listed as done in the plan is on `main` locally; `origin/main` is behind.
-- Tests when this was last updated: 221 domain, 138 server, 5 web, all passing; typecheck clean.
+- Tests when this was last updated: 221 domain, 140 server, 5 web, all passing; typecheck clean.
 - Server tests share a fixture, `apps/server/src/test/enterprise.ts`. Deliberate-break checks have been run only for live updates so far; run one over the later slices in the final pass.
 
 ## How we work (the user expects this)

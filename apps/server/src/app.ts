@@ -23,6 +23,7 @@ export function buildApp({
   changes,
   heartbeatMs = 30_000,
   webRoot,
+  evaluation = false,
 }: {
   db: Db;
   now?: () => Date;
@@ -34,6 +35,8 @@ export function buildApp({
   heartbeatMs?: number;
   /** The directory holding the built web app; without it, only the API is served. */
   webRoot?: string;
+  /** True when running on the embedded database, so the web app can say this install is for evaluation. */
+  evaluation?: boolean;
 }): FastifyInstance {
   const app = Fastify({ trustProxy: trustedProxies.length > 0 ? trustedProxies : false }).withTypeProvider<ZodTypeProvider>();
   // Zod schemas validate requests and responses and generate the OpenAPI document, so it cannot drift from the code.
@@ -45,7 +48,7 @@ export function buildApp({
     transformObject: jsonSchemaTransformObject,
   });
 
-  const context: Context = { db, now };
+  const context: Context = { db, now, evaluation };
   // Routes are registered after the OpenAPI plugin so that it sees every one of them.
   void app.register(async (routes) => {
     routes.get("/health", { schema: { summary: "Whether kantban and its database are up" } }, async (_request, reply) => {

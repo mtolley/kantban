@@ -8,7 +8,7 @@ A pnpm workspace monorepo, TypeScript throughout:
 
 - `packages/domain`: pure domain logic with no I/O (ADR 0004).
 - `apps/server`: Fastify HTTP API, persistence, sign-in, live updates.
-- `apps/web`: React single-page app built with Vite and served by the server.
+- `apps/web`: React single-page app built with Vite and served by the server. It has no router or state library: one page, routed by address, that re-fetches what it shows. The server sends it under a strict Content-Security-Policy.
 
 ## API
 
@@ -58,10 +58,16 @@ SQL loaders live in `apps/server/src/loaders/`. Each must return exactly the dom
 
 ## Deliverables
 
-- **Container image**: server plus built web app, published to GitHub Container Registry. The customer supplies Postgres.
+All of them are made from one build, `pnpm dist`, which bundles the server into a single file with esbuild and puts the built web app and the embedded database's files beside it in `dist/kantban`. Nothing in it is compiled for a platform.
+
+- **Container image**: `dist/kantban` on `node:22-slim`, published to GitHub Container Registry. The customer supplies Postgres.
 - **docker-compose.yml**: the image plus Postgres, for evaluation.
-- **Helm chart**: runs any number of stateless replicas. It bundles Postgres by default as a simple StatefulSet on the official `postgres` image, for easy evaluation; `postgresql.enabled: false` switches to an external database for production. The chart's install notes warn that the bundled database is for evaluation only.
-- **Local distribution**: a zipped directory per platform (linux-x64, linux-arm64, macOS-arm64, windows-x64) containing a pinned Node runtime, the server, the built web app and launch scripts (`kantban`, `kantban.cmd`). Nothing needs to be installed first; it is not packaged as a single executable. By default it runs with embedded PGlite in evaluation/single-user mode, clearly labelled not for production. `--database-url` points it at a real Postgres instead.
+- **Helm chart** (`deploy/helm/kantban`): runs any number of stateless replicas. It bundles Postgres by default as a simple StatefulSet on the official `postgres` image, for easy evaluation; `postgresql.enabled: false` switches to an external database for production. The chart's install notes warn that the bundled database is for evaluation only.
+- **Local distribution**: a zip per platform (linux-x64, linux-arm64, macOS-arm64, windows-x64) containing a pinned Node runtime, `dist/kantban` and launch scripts (`kantban`, `kantban.cmd`). Nothing needs to be installed first; it is not packaged as a single executable. By default it runs in evaluation mode on embedded PGlite, clearly labelled not for production in the console and in the web app. `--database-url` points it at a real Postgres instead.
+
+### Evaluation mode
+
+PGlite is Postgres compiled to WebAssembly, so the same migrations and SQL run unchanged, `ltree` and `LISTEN/NOTIFY` included. It has a single session, so `apps/server/src/db/embedded.ts` gives Kysely one connection that a query or a whole transaction holds at a time. Code must therefore never query outside a transaction it is inside. CI runs the server's HTTP tests a second time against the embedded database to hold that line.
 
 ## Dependencies
 
@@ -74,8 +80,8 @@ Prefer pure-JS or WebAssembly packages over native add-ons (e.g. Argon2), so eve
 
 ## CI (GitHub Actions)
 
-- **Every pull request**: lint (including the ADR 0004 import rule), typecheck, domain tests, server tests, web build.
-- **Version tags**: build the zipped distributions, publish the container image, and package the Helm chart.
+- **Every pull request and push to `main`**: typecheck, domain tests (which include the ADR 0004 import rule), web tests, server tests against Postgres and again against the embedded database, the distribution build, and `helm lint`.
+- **Version tags**: build the zipped distributions, publish the container image for amd64 and arm64, package the Helm chart, and attach the zips and chart to a GitHub release.
 
 ## Build order
 

@@ -119,7 +119,7 @@ const del = (path: string) => request<void>("DELETE", path);
 const id = encodeURIComponent;
 
 export const api = {
-  loginMode: () => get<{ mode: "local" | "oidc" }>("/login-mode"),
+  loginMode: () => get<{ mode: "local" | "oidc"; evaluation: boolean }>("/login-mode"),
   signIn: (username: string, password: string) => post<{ token: string }>("/session", { username, password }),
   startOidc: () => post<{ authorizationUrl: string; state: string }>("/session/oidc/start"),
   finishOidc: (code: string, state: string) => post<{ token: string }>("/session/oidc", { code, state }),

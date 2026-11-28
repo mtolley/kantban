@@ -41,7 +41,7 @@ const organizationsSeenBy = async (e: E, token: string) => (await e.api.get(toke
 describe("Configuring sign-in", () => {
   test("anyone can ask the Login Mode, which starts as Local", async () => {
     const e = await enterprise();
-    expect((await e.app.inject({ method: "GET", url: "/v1/login-mode" })).json()).toEqual({ mode: "local" });
+    expect((await e.app.inject({ method: "GET", url: "/v1/login-mode" })).json()).toEqual({ mode: "local", evaluation: false });
   });
 
   test("a System Administrator sets the identity provider; its secret is never shown again", async () => {

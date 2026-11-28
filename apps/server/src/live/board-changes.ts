@@ -61,12 +61,46 @@ export async function announceBoardChanges(tx: Queryable, boards: string[], posi
   for (const payload of payloads) await sql`SELECT pg_notify(${CHANNEL}, ${JSON.stringify(payload)})`.execute(tx);
 }
 
+type Listener = (position: number | null) => void;
+
+/** Who is watching which Board on this replica. */
+function subscriberHub() {
+  const subscribers = new Map<string, Set<Listener>>();
+  return {
+    subscribe(boardId: string, listener: Listener): () => void {
+      const listeners = subscribers.get(boardId) ?? new Set();
+      subscribers.set(boardId, listeners);
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+        if (listeners.size === 0) subscribers.delete(boardId);
+      };
+    },
+    /** Passes on one announcement as Postgres delivered it. */
+    announced(payload: string): void {
+      const { position, boards } = JSON.parse(payload) as Announcement;
+      for (const board of boards) for (const listener of subscribers.get(board) ?? []) listener(position);
+    },
+    /** Tells everyone that changes may have been missed. */
+    catchUp(): void {
+      for (const listeners of subscribers.values()) for (const listener of listeners) listener(null);
+    },
+  };
+}
+
+/** Listens for announcements in an embedded database, which shares the server's process and cannot drop out. */
+export async function listenForEmbeddedBoardChanges(pglite: { listen(channel: string, callback: (payload: string) => void): Promise<unknown> }): Promise<BoardChanges> {
+  const hub = subscriberHub();
+  await pglite.listen(CHANNEL, hub.announced);
+  return { subscribe: hub.subscribe, close: async () => {} };
+}
+
 /**
  * Listens for announcements on one dedicated connection. If the connection drops, it reconnects and tells every
  * subscriber that changes may have been missed.
  */
 export async function listenForBoardChanges(connectionString: string): Promise<BoardChanges> {
-  const subscribers = new Map<string, Set<(position: number | null) => void>>();
+  const hub = subscriberHub();
   let closed = false;
   let client: pg.Client | undefined;
   let retry: NodeJS.Timeout | undefined;
@@ -94,36 +128,21 @@ export async function listenForBoardChanges(connectionString: string): Promise<B
     next.on("error", onLost);
     next.on("end", onLost);
     next.on("notification", ({ channel, payload }) => {
-      if (channel !== CHANNEL || payload === undefined) return;
-      const { position, boards } = JSON.parse(payload) as Announcement;
-      for (const board of boards) for (const listener of subscribers.get(board) ?? []) listener(position);
+      if (channel === CHANNEL && payload !== undefined) hub.announced(payload);
     });
     client = next;
   };
   const reconnect = (delay: number) => {
     retry = setTimeout(() => {
-      connectOnce().then(
-        () => {
-          for (const listeners of subscribers.values()) for (const listener of listeners) listener(null);
-        },
-        () => {
-          if (!closed) reconnect(Math.min(delay * 2, 5_000));
-        },
-      );
+      connectOnce().then(hub.catchUp, () => {
+        if (!closed) reconnect(Math.min(delay * 2, 5_000));
+      });
     }, delay);
   };
 
   await connectOnce();
   return {
-    subscribe(boardId, listener) {
-      const listeners = subscribers.get(boardId) ?? new Set();
-      subscribers.set(boardId, listeners);
-      listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-        if (listeners.size === 0) subscribers.delete(boardId);
-      };
-    },
+    subscribe: hub.subscribe,
     async close() {
       closed = true;
       clearTimeout(retry);

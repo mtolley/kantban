@@ -1,0 +1,66 @@
+{{- if .Values.postgresql.enabled }}
+# A single Postgres for evaluation. Not highly available and not backed up: see values.yaml.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "kantban.name" . }}-postgres
+  labels: {{- include "kantban.labels" . | nindent 4 }}
+spec:
+  clusterIP: None
+  selector: {{- include "kantban.selector" . | nindent 4 }}
+    app.kubernetes.io/component: postgres
+  ports:
+    - name: postgres
+      port: 5432
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ include "kantban.name" . }}-postgres
+  labels: {{- include "kantban.labels" . | nindent 4 }}
+spec:
+  serviceName: {{ include "kantban.name" . }}-postgres
+  replicas: 1
+  selector:
+    matchLabels: {{- include "kantban.selector" . | nindent 6 }}
+      app.kubernetes.io/component: postgres
+  template:
+    metadata:
+      labels: {{- include "kantban.labels" . | nindent 8 }}
+        app.kubernetes.io/component: postgres
+    spec:
+      containers:
+        - name: postgres
+          image: {{ .Values.postgresql.image | quote }}
+          ports:
+            - name: postgres
+              containerPort: 5432
+          env:
+            - name: POSTGRES_USER
+              value: kantban
+            - name: POSTGRES_DB
+              value: kantban
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "kantban.secret" . }}
+                  key: postgres-password
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "kantban", "-d", "kantban"]
+            periodSeconds: 5
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        {{- if .Values.postgresql.storageClassName }}
+        storageClassName: {{ .Values.postgresql.storageClassName | quote }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.postgresql.storage }}
+{{- end }}

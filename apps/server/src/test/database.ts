@@ -1,12 +1,21 @@
 import { randomUUID } from "node:crypto";
 import { sql } from "kysely";
 import { inject } from "vitest";
-import { connect, type Db } from "../db/connect.ts";
+import { connect, migrateToLatest, type Db } from "../db/connect.ts";
+import { connectEmbedded } from "../db/embedded.ts";
 
 /** A brand-new, migrated database copied from the template: a few milliseconds each. */
 export async function freshDatabase(): Promise<Db> {
+  if (EMBEDDED) {
+    // KANTBAN_TEST_DATABASE=embedded runs the suite against the embedded database of the evaluation distribution.
+    const { db } = await connectEmbedded();
+    await migrateToLatest(db);
+    return db;
+  }
   return connect(await freshDatabaseUrl());
 }
+
+export const EMBEDDED = process.env.KANTBAN_TEST_DATABASE === "embedded";
 
 /** The address of a brand-new, migrated database, for tests that need their own connections to it. */
 export async function freshDatabaseUrl(): Promise<string> {

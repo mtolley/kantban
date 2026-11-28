@@ -6,7 +6,7 @@ import type { Db } from "../db/connect.ts";
 import { identify, stillConfirmed } from "../tokens.ts";
 
 /** What every route needs: the database and the clock. */
-export type Context = { db: Db; now: () => Date };
+export type Context = { db: Db; now: () => Date; evaluation?: boolean };
 
 /** How each kind of domain refusal is answered over HTTP. */
 const STATUS: Record<RefusalKind, number> = { forbidden: 403, notFound: 404, conflict: 409, invalid: 422 };

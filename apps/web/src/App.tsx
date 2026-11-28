@@ -33,6 +33,7 @@ export function App() {
 function Shell({ onSignOut }: { onSignOut: () => void }) {
   const session = useLoad(api.session, "session");
   const organizations = useLoad(api.organizations, "organizations");
+  const install = useLoad(api.loginMode, "login-mode");
   const { path, query } = useAddress();
   if (session.data === undefined || organizations.data === undefined) {
     return (
@@ -64,6 +65,11 @@ function Shell({ onSignOut }: { onSignOut: () => void }) {
           <nav aria-label="Organizations and Boards">
             <OrganizationTree organizations={organizations.data} parentId={null} path={path} />
           </nav>
+          {install.data?.evaluation === true && (
+            <p className="evaluation" title="This install runs on kantban's embedded database. Use Postgres for real work.">
+              Evaluation install: not for production
+            </p>
+          )}
           <div className="me">
             <strong>{session.data.name}</strong>
             <div className="links">

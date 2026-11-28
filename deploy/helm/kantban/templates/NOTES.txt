@@ -1,0 +1,23 @@
+kantban {{ .Chart.AppVersion }} is starting.
+
+Sign in as "{{ .Values.admin.username }}" with the administrator password you set, then change it under Account.
+{{- if .Values.ingress.enabled }}
+Open https://{{ .Values.ingress.host }}
+{{- else }}
+To reach it from your machine:
+  kubectl port-forward svc/{{ include "kantban.name" . }} 8080:{{ .Values.service.port }}
+then open http://localhost:8080
+{{- end }}
+{{ if .Values.postgresql.enabled }}
+WARNING: this install uses the bundled Postgres, which is for evaluation only. It runs as a single pod,
+is not highly available and is not backed up. For production, set postgresql.enabled=false and
+externalDatabase.url to a Postgres you manage.
+{{- end }}
+{{- if and (not .Values.admin.existingSecret) (not .Values.admin.password) }}
+
+WARNING: admin.password is empty, so a new install cannot create its first System Administrator and
+will not start. Set admin.password (or admin.existingSecret) and upgrade.
+{{- end }}
+
+Live updates use long-lived HTTP responses. If a proxy in front of kantban buffers responses or closes
+idle connections sooner than 60 seconds, Boards fall back to reconnecting; raise its read timeout.

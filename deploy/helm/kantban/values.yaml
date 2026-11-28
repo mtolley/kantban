@@ -1,0 +1,54 @@
+# How many kantban replicas to run. They are stateless and coordinate only through Postgres.
+replicaCount: 2
+
+image:
+  repository: ghcr.io/mtolley/kantban
+  # Defaults to the chart's appVersion.
+  tag: ""
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+# The first System Administrator, created only when kantban first starts on an empty database.
+admin:
+  username: admin
+  # Required on first install unless existingSecret is set. Change the password after signing in.
+  password: ""
+  # A Secret you manage, holding the key "admin-password" (and "database-url" if postgresql.enabled is false).
+  existingSecret: ""
+
+# The name of the Root Organization, used only on first start.
+enterpriseName: Enterprise
+
+# Proxies whose X-Forwarded-For is believed, so sign-in lockout sees each client's real address.
+# For example the pod network of your ingress controller: ["10.0.0.0/8"].
+trustedProxies: []
+
+postgresql:
+  # true runs a single Postgres pod beside kantban: for evaluation only. It is not highly available and
+  # is not backed up. For production set this to false and give externalDatabase.url.
+  enabled: true
+  image: postgres:18
+  password: kantban
+  storage: 8Gi
+  storageClassName: ""
+
+externalDatabase:
+  # postgres://user:password@host:5432/database. The database needs the ltree extension available.
+  url: ""
+
+service:
+  type: ClusterIP
+  port: 80
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  host: kantban.example.com
+  tls: []
+
+resources: {}
+podAnnotations: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}

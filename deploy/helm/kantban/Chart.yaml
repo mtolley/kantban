@@ -1,0 +1,7 @@
+apiVersion: v2
+name: kantban
+description: Kanban for large, matrix-organized enterprises
+type: application
+version: 1.0.0
+appVersion: "1.0.0"
+home: https://github.com/mtolley/kantban
