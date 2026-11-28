@@ -249,3 +249,25 @@ describe("Metrics through Column changes", () => {
     expect(boardMetrics(snapshot, history, "mri", day(0), day(2)).wip).toBe(1);
   });
 });
+
+describe("A Board's Cycle Times", () => {
+  const week = [day(0), day(7)] as const;
+
+  test("are those of the Work Items its Throughput counts", () => {
+    const { snapshot, history } = play(
+      [day(1), move("mri-1", "mri-doing")],
+      [day(4), move("mri-1", "mri-done")],
+      [day(2), move("ct-1", "ct-doing")],
+    );
+    expect([boardMetrics(snapshot, history, "mri", ...week).cycleTimes, boardMetrics(snapshot, history, "ct", ...week).cycleTimes]).toEqual([
+      [3 * DAY],
+      [],
+    ]);
+  });
+
+  test("leave out a Work Item that went straight to Done, which has no Cycle Time", () => {
+    const { snapshot, history } = play([day(1), move("mri-1", "mri-done")]);
+    const metrics = boardMetrics(snapshot, history, "mri", ...week);
+    expect([metrics.throughput, metrics.cycleTimes]).toEqual([1, []]);
+  });
+});

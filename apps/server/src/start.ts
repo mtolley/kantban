@@ -1,5 +1,6 @@
 import { install } from "@kantban/domain";
 import { buildApp } from "./app.ts";
+import { purgeIdempotencyKeys } from "./commands/run-command.ts";
 import { connect, migrateToLatest, type Db } from "./db/connect.ts";
 import { appendHistory, seedSnapshot } from "./db/store.ts";
 import { uuidv7 } from "./ids.ts";
@@ -48,5 +49,7 @@ export async function start(env: Record<string, string | undefined> = process.en
   const trustedProxies = (env.KANTBAN_TRUSTED_PROXIES ?? "").split(",").map((p) => p.trim()).filter(Boolean);
   const changes = await listenForBoardChanges(databaseUrl);
   const app = buildApp({ db, now, trustedProxies, changes });
+  // Idempotency keys last 24 hours; clear out the lapsed ones hourly.
+  setInterval(() => void purgeIdempotencyKeys(db, now()).catch((error: unknown) => app.log.error(error)), 60 * 60 * 1000).unref();
   await app.listen({ host: env.HOST ?? "0.0.0.0", port: Number(env.PORT ?? 8080) });
 }

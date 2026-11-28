@@ -2,12 +2,13 @@ import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
 import { uuidv7 } from "../ids.ts";
 import { hashPassword } from "../passwords.ts";
-import { supersedeCredentials } from "../tokens.ts";
+import { revokeAllTokens, supersedeCredentials } from "../tokens.ts";
+import { loadDirectory } from "../views/members.ts";
 import { noContent, perform, problem, signedIn, text, type Context } from "./context.ts";
 
 const ROLES = ["Viewer", "Contributor", "Board Manager", "Organization Administrator"] as const;
 
-/** Creating, resetting and disabling Local Accounts (ADR 0005). Passwords never reach the domain. */
+/** The member directory, offboarding, and creating, resetting and disabling Local Accounts (ADR 0005). Passwords never reach the domain. */
 export const accountRoutes =
   (context: Context): FastifyPluginAsyncZod =>
   async (app) => {
@@ -82,6 +83,53 @@ export const accountRoutes =
         const { memberId } = request.params;
         const result = await perform(context, request, reply, actor, { kind: "disableLocalAccount", memberId }, async (tx) => {
           await supersedeCredentials(tx, memberId);
+        });
+        return result.ok ? reply.code(204).send(null) : reply;
+      },
+    );
+
+    app.get(
+      "/v1/members",
+      {
+        schema: {
+          summary: "The Members holding Grants on Organizations you can see, with those Grants",
+          response: {
+            200: z.array(
+              z.object({
+                id: z.string(),
+                name: z.string(),
+                systemAdministrator: z.boolean(),
+                disabled: z.boolean().nullable(),
+                grants: z.array(z.object({ id: z.string(), organizationId: z.string(), role: z.string(), delegable: z.boolean() })),
+              }),
+            ),
+            401: problem,
+          },
+        },
+      },
+      async (request, reply) => {
+        const member = await signedIn(context, request, reply);
+        return member === undefined ? reply : loadDirectory(context.db, member);
+      },
+    );
+
+    app.post(
+      "/v1/members/:memberId/offboard",
+      {
+        schema: {
+          summary: "Offboard a Member: revoke their Grants, remove them as Owner of unfinished Work Items and end their Sessions",
+          params: z.object({ memberId: z.string() }),
+          body: z.object({ reason: text.optional() }).strict(),
+          response: { 204: noContent, 401: problem, 403: problem, 404: problem, 409: problem, 422: problem },
+        },
+      },
+      async (request, reply) => {
+        const actor = await signedIn(context, request, reply);
+        if (actor === undefined) return reply;
+        const { memberId } = request.params;
+        const trigger = request.body.reason ?? "Offboarded by a System Administrator";
+        const result = await perform(context, request, reply, actor, { kind: "offboardMember", memberId, trigger }, async (tx) => {
+          await revokeAllTokens(tx, memberId);
         });
         return result.ok ? reply.code(204).send(null) : reply;
       },

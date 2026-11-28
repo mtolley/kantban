@@ -1,5 +1,5 @@
 import { conflict, forbidden, invalid, notFound, type Refusal } from "./refusal.ts";
-import type { DependencyId, Flow, Stamp, WorkItemId } from "./flow.ts";
+import { stateOf, type DependencyId, type Flow, type Stamp, type WorkItemId } from "./flow.ts";
 import { permits } from "./rights.ts";
 import type { Snapshot } from "./snapshot.ts";
 import { visibilityOf } from "./visibility.ts";
@@ -71,4 +71,21 @@ function reaches(flow: Flow, from: WorkItemId, to: WorkItemId): boolean {
     for (const d of flow.dependencies) if (d.dependentId === current) pending.push(d.dependsOnId);
   }
   return false;
+}
+
+export type DependencyEnd = { id: DependencyId; workItemId: WorkItemId; open: boolean };
+
+/**
+ * The Dependencies touching a Work Item, each naming the Work Item at its other end: those it is waiting on
+ * and those that need it. A Dependency is open while the Work Item depended on is not Done. Archived Work
+ * Items take no part.
+ */
+export function dependenciesOf(flow: Flow, workItemId: WorkItemId): { waitingOn: DependencyEnd[]; neededBy: DependencyEnd[] } {
+  const archived = (id: WorkItemId) => flow.workItems.find((w) => w.id === id)?.archived !== false;
+  const live = flow.dependencies.filter((d) => !archived(d.dependentId) && !archived(d.dependsOnId));
+  const open = (d: Flow["dependencies"][number]) => stateOf(flow, d.dependsOnId) !== "Done";
+  return {
+    waitingOn: live.filter((d) => d.dependentId === workItemId).map((d) => ({ id: d.id, workItemId: d.dependsOnId, open: open(d) })),
+    neededBy: live.filter((d) => d.dependsOnId === workItemId).map((d) => ({ id: d.id, workItemId: d.dependentId, open: open(d) })),
+  };
 }

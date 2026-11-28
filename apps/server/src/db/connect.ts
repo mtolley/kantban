@@ -5,6 +5,7 @@ import * as initial from "./migrations/0001-initial.ts";
 import * as signIn from "./migrations/0002-sign-in.ts";
 import * as credentialVersions from "./migrations/0003-credential-versions.ts";
 import * as names from "./migrations/0004-names.ts";
+import * as historyLookups from "./migrations/0005-history-lookups.ts";
 import type { Database } from "./schema.ts";
 
 export type Db = Kysely<Database>;
@@ -18,6 +19,7 @@ const migrations: Record<string, Migration> = {
   "0002-sign-in": signIn,
   "0003-credential-versions": credentialVersions,
   "0004-names": names,
+  "0005-history-lookups": historyLookups,
 };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the migrator works on any schema

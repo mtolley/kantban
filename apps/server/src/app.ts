@@ -1,6 +1,6 @@
 import swagger from "@fastify/swagger";
 import Fastify, { type FastifyInstance } from "fastify";
-import { jsonSchemaTransform, serializerCompiler, validatorCompiler, type ZodTypeProvider } from "fastify-type-provider-zod";
+import { jsonSchemaTransform, jsonSchemaTransformObject, serializerCompiler, validatorCompiler, type ZodTypeProvider } from "fastify-type-provider-zod";
 import { sql } from "kysely";
 import type { Db } from "./db/connect.ts";
 import { accountRoutes } from "./http/accounts.ts";
@@ -10,6 +10,7 @@ import { eventRoutes } from "./http/events.ts";
 import type { Context } from "./http/context.ts";
 import type { BoardChanges } from "./live/board-changes.ts";
 import { sessionRoutes } from "./http/session.ts";
+import { workItemRoutes } from "./http/work-items.ts";
 
 /** The HTTP application. Everything it needs is passed in, so tests and the real server build it the same way. */
 export function buildApp({
@@ -35,6 +36,7 @@ export function buildApp({
   void app.register(swagger, {
     openapi: { info: { title: "kantban", version: "1" } },
     transform: jsonSchemaTransform,
+    transformObject: jsonSchemaTransformObject,
   });
 
   const context: Context = { db, now };
@@ -52,6 +54,7 @@ export function buildApp({
     await routes.register(accountRoutes(context));
     await routes.register(boardRoutes(context));
     await routes.register(eventRoutes(context, changes, heartbeatMs));
+    await routes.register(workItemRoutes(context));
     await routes.register(adminRoutes(context));
   });
   app.get("/v1/openapi.json", { schema: { hide: true } }, async () => app.swagger());

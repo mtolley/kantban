@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { boardMetrics, execute, workItemMetrics, type Command, type HistoryEntry, type Snapshot } from "./index.ts";
+import { boardMetrics, dependenciesOf, execute, workItemMetrics, type Command, type HistoryEntry, type Snapshot } from "./index.ts";
 
 // Root (Level Scheme: Initiative → Story)
 // ├── MRI     — MRI Board: m1, and Initiative board with i1 (parent of m1)
@@ -154,5 +154,26 @@ describe("Open Dependency metrics", () => {
     expect(
       boardMetrics(removed.snapshot, [...linked.history, ...removed.history], "mri", day(0), day(5)).openDependencies,
     ).toEqual([4 * DAY]);
+  });
+});
+
+describe("The Dependencies touching a Work Item", () => {
+  const move = (workItemId: string, columnId: string): Command => ({ kind: "moveWorkItem", workItemId, columnId });
+
+  test("show on both sides, each marked open while the Work Item depended on is not Done", () => {
+    expect([dependenciesOf(linked.snapshot.flow, "m1"), dependenciesOf(linked.snapshot.flow, "c1")]).toEqual([
+      { waitingOn: [{ id: "d1", workItemId: "c1", open: true }], neededBy: [] },
+      { waitingOn: [], neededBy: [{ id: "d1", workItemId: "m1", open: true }] },
+    ]);
+  });
+
+  test("are no longer open once the Work Item depended on is Done", () => {
+    const done = play(linked.snapshot, [day(3), "sam", move("c1", "ct-done")]);
+    expect(dependenciesOf(done.snapshot.flow, "m1").waitingOn).toEqual([{ id: "d1", workItemId: "c1", open: false }]);
+  });
+
+  test("leave out those whose other Work Item is Archived", () => {
+    const archived = play(linked.snapshot, [day(3), "sam", { kind: "archiveWorkItem", workItemId: "c1" }]);
+    expect(dependenciesOf(archived.snapshot.flow, "m1")).toEqual({ waitingOn: [], neededBy: [] });
   });
 });

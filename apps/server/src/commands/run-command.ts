@@ -28,9 +28,12 @@ export async function runCommand(
     alongside?: Alongside;
   } = {},
 ): Promise<CommandResult> {
+  const at = options.at ?? new Date();
   return serializable(db, async (tx) => {
     const { idempotencyKey } = options;
     if (idempotencyKey !== undefined) {
+      // A key older than a day has lapsed: it is forgotten, and the command runs afresh.
+      await tx.deleteFrom("idempotency_keys").where("key", "=", idempotencyKey).where("created_at", "<=", keysLapseBefore(at)).execute();
       const seen = await tx.selectFrom("idempotency_keys").selectAll().where("key", "=", idempotencyKey).executeTakeFirst();
       if (seen !== undefined) {
         if (seen.actor !== actor) return { ok: false, reason: "That idempotency key belongs to someone else", refusal: "conflict" };
@@ -39,7 +42,7 @@ export async function runCommand(
     }
 
     const before = await loadNeighbourhood(tx, command);
-    const outcome = execute(before, actor, command, options.at ?? new Date());
+    const outcome = execute(before, actor, command, at);
     const result: CommandResult = outcome.ok ? { ok: true, history: outcome.history } : outcome;
     if (outcome.ok) {
       await writeChanges(tx, before, outcome.snapshot);
@@ -51,11 +54,19 @@ export async function runCommand(
     if (idempotencyKey !== undefined) {
       await tx
         .insertInto("idempotency_keys")
-        .values({ key: idempotencyKey, actor, outcome: JSON.stringify(result), created_at: new Date() })
+        .values({ key: idempotencyKey, actor, outcome: JSON.stringify(result), created_at: at })
         .execute();
     }
     return result;
   });
+}
+
+const IDEMPOTENCY_KEY_LIFETIME = 24 * 60 * 60 * 1000;
+const keysLapseBefore = (now: Date) => new Date(now.getTime() - IDEMPOTENCY_KEY_LIFETIME);
+
+/** Deletes idempotency keys that are a day old or more; run from time to time so they do not pile up. */
+export async function purgeIdempotencyKeys(db: Db, now: Date): Promise<void> {
+  await db.deleteFrom("idempotency_keys").where("created_at", "<=", keysLapseBefore(now)).execute();
 }
 
 function revive(stored: CommandResult): CommandResult {

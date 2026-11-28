@@ -13,3 +13,6 @@ export type { LoadStep } from "./neighbourhood.ts";
 export { install } from "./install.ts";
 export { isValidUsername } from "./rights.ts";
 export type { Refusal, RefusalKind } from "./refusal.ts";
+export { dependenciesOf } from "./dependencies.ts";
+export type { DependencyEnd } from "./dependencies.ts";
+export { descendantsOf } from "./flow.ts";

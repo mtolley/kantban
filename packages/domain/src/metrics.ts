@@ -42,6 +42,8 @@ export function workItemMetrics(
 export type BoardMetrics = {
   /** Work Items whose last entry into Done was on this Board within [from, to). */
   throughput: number;
+  /** The Cycle Time of each Work Item that Throughput counts, where it has one. */
+  cycleTimes: number[];
   /** Work Items In Progress on this Board just before `to`. */
   wip: number;
   /** Times a WIP Limit on this Board (its own or a Column's) was first exceeded within [from, to). */
@@ -59,11 +61,15 @@ export function boardMetrics(
 ): BoardMetrics {
   const counted = snapshot.flow.workItems.filter((w) => !w.archived);
 
-  const throughput = counted.filter((item) => {
-    if (stateOf(snapshot.flow, item.id) !== "Done") return false;
-    const lastDone = transitionsOf(history, item.id).findLast((t) => t.state === "Done");
-    return lastDone !== undefined && lastDone.at >= from && lastDone.at < to && lastDone.boardId === boardId;
-  }).length;
+  // What Throughput counts, with the Cycle Time of each that has one.
+  const finished = counted.flatMap((item) => {
+    if (stateOf(snapshot.flow, item.id) !== "Done") return [];
+    const transitions = transitionsOf(history, item.id);
+    const lastDone = transitions.findLast((t) => t.state === "Done");
+    if (lastDone === undefined || lastDone.at < from || lastDone.at >= to || lastDone.boardId !== boardId) return [];
+    const firstStart = transitions.find((t) => t.state === "In Progress");
+    return [{ cycleTime: firstStart === undefined ? undefined : lastDone.at.getTime() - firstStart.at.getTime() }];
+  });
 
   const wip = counted.filter((item) => {
     const latest = arrivalsOf(history, item.id).findLast((a) => a.at < to);
@@ -75,7 +81,13 @@ export function boardMetrics(
   ).length;
 
   const onThisBoard = new Set(counted.filter((w) => w.boardId === boardId).map((w) => w.id));
-  return { throughput, wip, breaches, openDependencies: openDependencyAges(snapshot, history, onThisBoard, to) };
+  return {
+    throughput: finished.length,
+    cycleTimes: finished.flatMap((f) => f.cycleTime ?? []),
+    wip,
+    breaches,
+    openDependencies: openDependencyAges(snapshot, history, onThisBoard, to),
+  };
 }
 
 /**

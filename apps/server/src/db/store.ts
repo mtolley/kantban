@@ -210,7 +210,8 @@ export async function appendHistory(db: Queryable, entries: HistoryEntry[]): Pro
         actor: entry.actor,
         kind: entry.kind,
         payload: JSON.stringify(entry),
-        work_item_id: field(entry, "workItemId"),
+        // A Dependency belongs to the History of the Work Item that depends.
+        work_item_id: field(entry, "workItemId") ?? field(entry, "dependentId"),
         board_id: field(entry, "boardId") ?? movedTo(entry),
         organization_id: field(entry, "organizationId"),
       })),

@@ -11,16 +11,22 @@ const card = z.object({
   title: z.string(),
   description: z.string(),
   state,
-  owners: z.array(z.string()),
+  owners: z.array(z.object({ id: z.string(), name: z.string() })),
   ageMs: z.number().nullable(),
+  reopens: z.number(),
+  openDependencies: z.number(),
+  neededBy: z.number(),
   parent: z.object({ id: z.string(), title: z.string(), state }).nullable(),
 });
 const boardView = z.object({
   id: z.string(),
   name: z.string(),
   organizationId: z.string(),
+  organizationName: z.string(),
   levelId: z.string(),
+  levelName: z.string(),
   wipLimit: z.number().nullable(),
+  inProgress: z.number(),
   columns: z.array(z.object({ id: z.string(), name: z.string(), state, wipLimit: z.number().nullable(), workItems: z.array(card) })),
 });
 const workItemParams = z.object({ workItemId: z.string() });
