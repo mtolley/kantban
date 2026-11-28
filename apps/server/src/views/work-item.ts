@@ -1,5 +1,6 @@
 import {
   boardMetrics,
+  permits,
   dependenciesOf,
   stateOf,
   visibilityOf,
@@ -9,7 +10,8 @@ import {
   type Snapshot,
   type State,
 } from "@kantban/domain";
-import { reviveHistory, type Queryable } from "../db/store.ts";
+import { sql } from "kysely";
+import { readRights, reviveHistory, type Queryable } from "../db/store.ts";
 import { loadAround, type Around } from "./around.ts";
 import { canViewBoard, levelName } from "./board.ts";
 import { memberNames, named } from "./members.ts";
@@ -186,4 +188,28 @@ export async function loadBoardMetrics(db: Queryable, boardId: string, member: M
     openDependencyAgesMs: metrics.openDependencies,
     cycleTimesMs: metrics.cycleTimes,
   };
+}
+
+/**
+ * Up to 20 unarchived Work Items whose title contains the text, on Boards the Member can see, optionally only
+ * those at one Level: for choosing a parent or the far end of a Dependency.
+ */
+export async function searchWorkItems(db: Queryable, member: MemberId, search: string, levelId?: string): Promise<(Summary & { boardName: string })[]> {
+  const rights = await readRights(db);
+  const seen = rights.organizations.filter((o) => permits(rights, member, { kind: "view", organizationId: o.id }).allowed).map((o) => o.id);
+  if (seen.length === 0) return [];
+  let query = db
+    .selectFrom("work_items as w")
+    .innerJoin("boards as b", "b.id", "w.board_id")
+    .select(["w.id", "b.name as board_name"])
+    .where("w.archived", "=", false)
+    .where("b.organization_id", "in", seen)
+    .where(sql<boolean>`position(lower(${search}) in lower(w.title)) > 0`);
+  if (levelId !== undefined) query = query.where("b.level_id", "=", levelId);
+  const found = await query.orderBy("w.title").orderBy("w.id").limit(20).execute();
+  const { snapshot } = await loadAround(db, found.map((f) => f.id));
+  return found.flatMap((f) => {
+    const summary = summaryOf(snapshot, member, f.id);
+    return summary === undefined ? [] : [{ ...summary, boardName: f.board_name }];
+  });
 }

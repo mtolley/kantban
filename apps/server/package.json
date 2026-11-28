@@ -9,6 +9,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@fastify/static": "^11.0.0",
     "@fastify/swagger": "^9.9.5",
     "@kantban/domain": "workspace:^",
     "fastify": "^5.12.8",

@@ -318,3 +318,24 @@ describe("What a Board shows of its flow", () => {
     expect([view.inProgress, view.levelName, view.organizationName, (await card(e, e.vic, "mri-board", a)).reopens]).toEqual([2, "Story", "MRI", 1]);
   });
 });
+
+describe("Finding Work Items", () => {
+  test("searches titles on the Boards the Member can see, optionally at one Level", async () => {
+    const e = await enterprise();
+    const slots = await e.add("mri-board", "m-todo", "Book MRI slots");
+    await e.add("ct-board", "c-todo", "Book CT slots");
+    const archived = await e.add("mri-board", "m-todo", "Book old slots");
+    await e.api.post(e.carl, `/v1/work-items/${archived}/archive`);
+    const found = async (token: string, query: string) =>
+      (await e.api.get(token, `/v1/work-items?${query}`)).json().map((w: { id: string; title: string }) => w.title);
+    expect([await found(e.vic, "search=book"), await found(e.carl, "search=BOOK"), await found(e.carl, "search=tri&levelId=initiative"), await found(e.carl, "search=tri&levelId=story")]).toEqual([
+      ["Book MRI slots"],
+      ["Book CT slots", "Book MRI slots"],
+      ["AI triage"],
+      [],
+    ]);
+    expect((await e.api.get(e.vic, "/v1/work-items?search=book")).json()[0]).toEqual({
+      id: slots, title: "Book MRI slots", state: "Not Started", level: "Story", visibility: "full", boardName: "MRI",
+    });
+  });
+});

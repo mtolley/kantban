@@ -1,3 +1,4 @@
+import fastifyStatic from "@fastify/static";
 import swagger from "@fastify/swagger";
 import Fastify, { type FastifyInstance } from "fastify";
 import { jsonSchemaTransform, jsonSchemaTransformObject, serializerCompiler, validatorCompiler, type ZodTypeProvider } from "fastify-type-provider-zod";
@@ -21,6 +22,7 @@ export function buildApp({
   trustedProxies = [],
   changes,
   heartbeatMs = 30_000,
+  webRoot,
 }: {
   db: Db;
   now?: () => Date;
@@ -30,6 +32,8 @@ export function buildApp({
   changes?: BoardChanges;
   /** How often an open event stream re-checks access and keeps its connection alive. */
   heartbeatMs?: number;
+  /** The directory holding the built web app; without it, only the API is served. */
+  webRoot?: string;
 }): FastifyInstance {
   const app = Fastify({ trustProxy: trustedProxies.length > 0 ? trustedProxies : false }).withTypeProvider<ZodTypeProvider>();
   // Zod schemas validate requests and responses and generate the OpenAPI document, so it cannot drift from the code.
@@ -62,6 +66,32 @@ export function buildApp({
     await routes.register(installRoutes(context));
   });
   app.get("/v1/openapi.json", { schema: { hide: true } }, async () => app.swagger());
+
+  if (webRoot !== undefined) {
+    // The web app keeps its token in sessionStorage (ADR 0008), so the page may run only kantban's own scripts.
+    const pageHeaders = {
+      "content-security-policy": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+      "cache-control": "no-cache",
+      "x-content-type-options": "nosniff",
+      "referrer-policy": "no-referrer",
+    };
+    void app.register(fastifyStatic, {
+      root: webRoot,
+      wildcard: false,
+      setHeaders: (response, path) => {
+        // Built assets carry a hash of their content in their name, so they can be cached for good.
+        if (path.includes("/assets/")) void response.header("cache-control", "public, max-age=31536000, immutable");
+        else for (const [name, value] of Object.entries(pageHeaders)) void response.header(name, value);
+      },
+    });
+    // Any other address belongs to the web app's own router, which is given its one page.
+    app.setNotFoundHandler((request, reply) => {
+      const forThePage = request.method === "GET" && !request.url.startsWith("/v1/") && !request.url.startsWith("/assets/");
+      return forThePage ? reply.headers(pageHeaders).sendFile("index.html") : reply.code(404).send({ error: "Not found" });
+    });
+  } else {
+    app.setNotFoundHandler((_request, reply) => reply.code(404).send({ error: "Not found" }));
+  }
 
   return app;
 }

@@ -1,7 +1,7 @@
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
 import { uuidv7 } from "../ids.ts";
-import { loadBoardMetrics, loadWorkItem, loadWorkItemHistory, loadWorkItemMetrics, loadWorkItemTree } from "../views/work-item.ts";
+import { searchWorkItems, loadBoardMetrics, loadWorkItem, loadWorkItemHistory, loadWorkItemMetrics, loadWorkItemTree } from "../views/work-item.ts";
 import { noContent, perform, problem, signedIn, type Context } from "./context.ts";
 
 const state = z.enum(["Not Started", "In Progress", "Done"]);
@@ -65,6 +65,22 @@ export const workItemRoutes =
   async (app) => {
     const { db, now } = context;
     const missing = { error: "No such Work Item" };
+
+    app.get(
+      "/v1/work-items",
+      {
+        schema: {
+          summary: "Find Work Items by title on the Boards you can see, optionally at one Level; at most 20",
+          querystring: z.object({ search: z.string().min(1), levelId: z.string().optional() }),
+          response: { 200: z.array(summary.extend({ boardName: z.string() })), 401: problem },
+        },
+      },
+      async (request, reply) => {
+        const actor = await signedIn(context, request, reply);
+        if (actor === undefined) return reply;
+        return searchWorkItems(db, actor, request.query.search, request.query.levelId);
+      },
+    );
 
     app.get(
       "/v1/work-items/:workItemId",
