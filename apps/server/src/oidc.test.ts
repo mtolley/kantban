@@ -132,13 +132,17 @@ describe("Signing in through the identity provider", () => {
     idp.person("sub-nina", { email: "nina@example.test" });
     const start = async () => (await e.app.inject({ method: "POST", url: "/v1/session/oidc/start" })).json();
     const finish = (payload: object) => e.app.inject({ method: "POST", url: "/v1/session/oidc", payload });
-    const back = idp.signIn((await start()).authorizationUrl, "sub-nina");
+    const started = (await start()).authorizationUrl;
+    const back = idp.signIn(started, "sub-nina");
+    // A second, unused code for the same sign-in: only kantban's own record of the state can refuse it.
+    const again = idp.signIn(started, "sub-nina");
     const other = idp.signIn((await start()).authorizationUrl, "sub-nina");
     expect([
       (await finish({ code: other.code, state: "made-up" })).statusCode,
       (await finish(back)).statusCode,
       (await finish(back)).statusCode,
-    ]).toEqual([401, 201, 401]);
+      (await finish(again)).statusCode,
+    ]).toEqual([401, 201, 401, 401]);
   });
 
   test("an ID token for another client, or answering another sign-in, is refused", async () => {
@@ -182,6 +186,8 @@ describe("The one-time migration from Local to OIDC", () => {
     const story = await e.add("mri-board", "m-todo", "Book slots");
     await e.api.post(e.carl, `/v1/work-items/${story}/owners`, { memberId: e.carlId });
     const switched = await e.api.put(e.admin, "/v1/install/login-mode", { mode: "oidc", emails: { carl: "carl@example.test" } });
+    // Matched or not, the Session from his password ends: he signs in afresh through the identity provider.
+    expect((await e.api.get(e.carl, "/v1/session")).statusCode).toBe(401);
     idp.person("sub-carl", { email: "carl@example.test", name: "Carl Jones" });
     const { token, memberId } = (await oidcSignIn(e, idp, "sub-carl")).json();
     const detail = (await e.api.get(token, `/v1/work-items/${story}`)).json();

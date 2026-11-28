@@ -81,6 +81,10 @@ describe("Personal Access Tokens", () => {
       (await e.api.delete(token, `/v1/personal-access-tokens/${id}`)).statusCode,
       (await e.api.put(token, "/v1/session/password", { currentPassword: "carl pw", newPassword: "x" })).statusCode,
     ]).toEqual([403, 403, 403]);
+    // And nothing happened behind the refusals: still one token, still working, and the old password still right.
+    const listed = (await e.api.get(e.carl, "/v1/personal-access-tokens")).json();
+    const signIn = await e.app.inject({ method: "POST", url: "/v1/session", payload: { username: "carl", password: "carl pw" } });
+    expect([listed.map((t: { id: string }) => t.id), (await whoAmI(e, token)).statusCode, signIn.statusCode]).toEqual([[id], 200, 201]);
   });
 
   test("a token cannot reset anyone's password, its own Member's included", async () => {
@@ -88,7 +92,8 @@ describe("Personal Access Tokens", () => {
     const admin = (await create(e, e.admin)).json().token;
     const statuses = [];
     for (const memberId of [e.adminId, e.carlId]) statuses.push((await e.api.post(admin, `/v1/members/${memberId}/password-reset`, { password: "taken over" })).statusCode);
-    expect(statuses).toEqual([403, 403]);
+    const takenOver = await e.app.inject({ method: "POST", url: "/v1/session", payload: { username: "carl", password: "taken over" } });
+    expect([statuses, takenOver.statusCode]).toEqual([[403, 403], 401]);
   });
 
   test("creating and revoking are recorded in History", async () => {

@@ -2,25 +2,47 @@
 
 A fresh session should read this file first, then `GLOSSARY.md`, `docs/spec.md`, `docs/architecture.md` and `docs/adr/`. Those four hold every agreed decision; this file holds only where the work stands and what is still open.
 
-## Mandate (given 28 November 2026)
+## Where things stand: v1.0.0 is built
 
-The user said: take kantban through to the finished product. They authorised every architectural and technical choice until v1.0 is checked in, tested and ready for them to use, and asked to be consulted only if something is actually dangerous. So: no design questions; record decisions in the docs as they are made. Commit and fast-forward `main` locally. **Do not push to GitHub and do not push a tag** (a version tag publishes a container image); leave that to the user.
+The user asked on 28 November 2026 for kantban to be taken through to a finished v1.0, authorising every architectural and technical choice along the way. That is done and on `main` locally, tagged `v1.0.0` locally.
 
-## Plan to v1.0 (tick these off as they land on `main`)
+**Nothing has been pushed.** `origin/main` is still at the administration API. Pushing the `v1.0.0` tag runs `.github/workflows/release.yml`, which publishes a container image and a GitHub release, so pushing is the user's call.
 
-- [x] Slice 4, live updates (ADR 0009), merged to `main`.
-- [x] Rest of the API: `GET /v1/work-items/{id}`, `…/tree`, `…/history`, `…/metrics`, `GET /v1/boards/{id}/metrics`; Dependencies, Owners, archiving, re-parenting, hand-over to another Board, offboarding; cards show open Dependencies and Reopens, Boards show Breaches; a member directory; idempotency keys deleted after 24 hours.
-- [x] Personal Access Tokens (managing them takes a Session; they survive the Member's own password change but not a reset, disabling or offboarding).
-- [x] Login Mode and OIDC (ADR 0010): the migration takes a username-to-email map; a refused refresh ends the Session but does not offboard.
-- [x] `apps/web`: React + Vite single-page app, served by the server (`KANTBAN_WEB_ROOT`, or `apps/web/dist` beside it). Checked by hand in Chrome: sign-in, Board, drag and drop, live updates, Work Item panel, tree, Organization page.
-- [x] Packaging and CI: `pnpm dist` (esbuild bundle), Dockerfile, docker-compose, Helm chart, evaluation mode on PGlite, zip packaging script, GitHub Actions. Verified: the bundle in evaluation mode, the image under Docker Compose, `helm lint` and `helm template`. Not verified: the chart on a real cluster, `scripts/package-distribution.sh` (it downloads Node), and the workflows (never run on GitHub).
-- [ ] Final pass: code review, browser end-to-end test, README, tag `v1.0.0` locally.
+What v1.0 contains, beyond what `main` had before:
 
-## Where things stand
+- Live updates (ADR 0009).
+- The rest of the API: Work Item detail, tree, History and metrics; Board metrics; Owners, parents, archiving, hand-over, Dependencies; search; a member directory; offboarding; idempotency keys that lapse after 24 hours.
+- Personal Access Tokens.
+- Login Mode and OIDC sign-in with the one-time migration (ADR 0010).
+- `apps/web`, the React web app, served by the server.
+- Packaging: `pnpm dist`, Dockerfile, `docker-compose.yml`, the Helm chart in `deploy/helm/kantban`, evaluation mode on embedded PGlite, and GitHub Actions.
 
-- Everything listed as done in the plan is on `main` locally; `origin/main` is behind.
-- Tests when this was last updated: 221 domain, 140 server, 5 web, all passing; typecheck clean.
-- Server tests share a fixture, `apps/server/src/test/enterprise.ts`. Deliberate-break checks have been run only for live updates so far; run one over the later slices in the final pass.
+Tests: 221 domain, 150 server, 5 web, all passing; the server's HTTP tests also pass against the embedded database (127 tests); typecheck clean.
+
+### How it was verified
+
+- Server behaviour is covered by tests through HTTP. Live updates and the review fixes were written strictly test-first; in the other slices some tests were written alongside the code rather than before it. The code was then deliberately broken to prove the tests notice: 16 breaks for live updates (all caught) and 28 for the later slices. Of those 28, 24 were caught at once, 3 exposed weak tests that were then strengthened and now catch them, and 1 (search ignoring visibility) changes nothing because a second filter does the same job.
+- An independent review of everything after live updates found ten defects; all are fixed, each with a test (see the commit "Fix the review's findings").
+- The web app was driven by hand in Chrome against the real server and against the built distribution: sign-in, the Board, drag and drop, live updates from another client, the Work Item panel, the tree, Organization and Member administration, tokens, sign-in settings, and a Viewer's read-only Board.
+- The bundle was run in evaluation mode (seeded through the API, live stream, restart with data kept), and the container image under Docker Compose.
+
+### Not verified, so treat with care
+
+- **OIDC against a real identity provider.** It is tested against a small provider written for the tests (`apps/server/src/test/identity-provider.ts`), not against Entra, Okta or Keycloak. The web app's OIDC screens have not been driven in a browser.
+- **The Helm chart on a cluster.** Only `helm lint` and `helm template` were run.
+- **`scripts/package-distribution.sh`.** It downloads Node from nodejs.org, so it was only syntax-checked.
+- **The GitHub workflows.** They have never run.
+- **The web app has no automated UI tests**, only unit tests of its pure helpers. Dialogs that use the browser's own confirm and prompt (archive, disable, offboard, reset password) were not exercised by hand either.
+- **Scale.** Nothing has been load-tested. Board and metrics reads load a Work Item's whole family; fine for evaluation, unmeasured for thousands of teams.
+
+### Decisions made under the mandate that the user may want to revisit
+
+- A Member disabled in the identity provider loses their Sessions within the hour but is **not offboarded automatically**, and their Personal Access Tokens keep working until revoked or offboarded (ADR 0010). The spec had asked for automatic offboarding; OIDC gives no reliable signal for it.
+- The OIDC migration takes a username-to-email map, because usernames cannot be emails.
+- Personal Access Tokens cannot manage tokens, change or reset passwords; they survive their Member's own password change.
+- The identity provider's client secret is stored in the database in plain text.
+- Evaluation mode generates the administrator's password and prints it once.
+- ESLint was not added: the ADR 0004 import rule is enforced by a domain test instead.
 
 ## How we work (the user expects this)
 
@@ -28,7 +50,7 @@ The user said: take kantban through to the finished product. They authorised eve
 - **Test first.** Agree the seams before writing tests: the domain is tested through `execute` and its queries, the server through HTTP. Write a failing test, see it fail for the right reason, then write the minimum code that passes. Say so when a test passes as soon as it's written.
 - **Prove the tests have teeth.** After each slice, deliberately break the code and confirm the tests fail, then restore it. Property tests use `fast-check`; check their generated scenarios are rich enough (the first generator was too thin, and found nothing until it was fixed).
 - **Smoke-test the real server** after significant server changes: a throwaway `postgres:18` container, then `node src/main.ts`, then `curl`. It has caught bugs the unit tests could not, such as TypeScript syntax that Node's type stripping cannot run.
-- **Git:** one branch per slice. Make small commits, each ending with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. Merge to `main` by fast-forward and push only when the user says so; they usually want to review first.
+- **Git:** one branch per slice. Make small commits, each ending with the `Co-Authored-By` line for the model doing the work. Merge to `main` by fast-forward and push only when the user says so; they usually want to review first.
 - **Reviews:** `/code-review high <branch>` for correctness and `/simplify` for quality. Fix findings test-first and report honestly what was skipped.
 
 ## Practicalities
@@ -43,5 +65,9 @@ The user said: take kantban through to the finished product. They authorised eve
 
 ## Known open items
 
+- Everything under "Not verified" above.
+- The web app shows metrics for the last 30 days only; the API takes any period.
+- Organizations and Boards cannot be archived (the glossary allows for it; no command exists).
+- No audit export, which the glossary mentions under System Administrator.
 - **OpenAPI** is generated as 3.0.3; switching to 3.1 is a small option change if integrators need it.
 - **pnpm 8** is old; upgrading is worthwhile.
