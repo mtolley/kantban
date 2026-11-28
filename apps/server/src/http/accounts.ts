@@ -1,6 +1,7 @@
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
 import { uuidv7 } from "../ids.ts";
+import { readInstall } from "../install.ts";
 import { hashPassword } from "../passwords.ts";
 import { revokeAllTokens, supersedeCredentials } from "../tokens.ts";
 import { loadDirectory } from "../views/members.ts";
@@ -28,6 +29,9 @@ export const accountRoutes =
         const actor = await signedIn(context, request, reply);
         if (actor === undefined) return reply;
         const { username, password, role, delegable } = request.body;
+        if ((await readInstall(context.db)).loginMode === "oidc") {
+          return reply.code(409).send({ error: "In OIDC Login Mode, Members sign in through the identity provider", refusal: "conflict" });
+        }
         const memberId = uuidv7(now());
         const hash = await hashPassword(password);
         const result = await perform(

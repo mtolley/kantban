@@ -228,6 +228,10 @@ export async function appendHistory(db: Queryable, entries: (HistoryEntry | Serv
 export type ServerHistoryEntry = { at: Date; actor: string } & (
   | { kind: "personalAccessTokenCreated"; memberId: string; tokenId: string; name: string; expiresAt: string }
   | { kind: "personalAccessTokenRevoked"; memberId: string; tokenId: string }
+  | { kind: "identityProviderSet"; issuer: string; clientId: string }
+  | { kind: "loginModeChanged"; from: string; to: string }
+  /** A Local Account's Member matched to an email at the identity provider by the one-time migration (ADR 0005). */
+  | { kind: "memberMigratedToOidc"; memberId: string; username: string; email: string }
 );
 
 /** The Board a Work Item moved to or was added on, for History entries that record a Position. */

@@ -3,7 +3,7 @@ import type { FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { runCommand, type Alongside, type CommandResult } from "../commands/run-command.ts";
 import type { Db } from "../db/connect.ts";
-import { authenticate, identify } from "../tokens.ts";
+import { identify, stillConfirmed } from "../tokens.ts";
 
 /** What every route needs: the database and the clock. */
 export type Context = { db: Db; now: () => Date };
@@ -21,24 +21,39 @@ export function bearerToken(request: FastifyRequest): string | undefined {
   return /^Bearer (\S+)$/.exec(request.headers.authorization ?? "")?.[1];
 }
 
-/** The signed-in Member, or undefined with a 401 already sent. */
-export async function signedIn({ db, now }: Context, request: FastifyRequest, reply: FastifyReply): Promise<string | undefined> {
+/** Whose request this is, if its bearer token is current (and, for an OIDC Session, still confirmed). */
+async function identityOf({ db, now }: Context, request: FastifyRequest) {
   const token = bearerToken(request);
-  const memberId = token === undefined ? undefined : await authenticate(db, token, now());
-  if (memberId === undefined) void reply.code(401).send({ error: "Sign in first" });
-  return memberId;
+  const identity = token === undefined ? undefined : await identify(db, token, now());
+  if (identity === undefined || token === undefined) return undefined;
+  return identity.kind !== "session" || (await stillConfirmed(db, token, now())) ? identity : undefined;
+}
+
+/** The signed-in Member, or undefined with a 401 already sent. */
+export async function signedIn(context: Context, request: FastifyRequest, reply: FastifyReply): Promise<string | undefined> {
+  const identity = await identityOf(context, request);
+  if (identity === undefined) void reply.code(401).send({ error: "Sign in first" });
+  return identity?.memberId;
 }
 
 /**
  * As `signedIn`, but only for a Session: a Personal Access Token is answered with 403. For what an integration
  * must never do on a Member's behalf, such as managing tokens or changing a password.
  */
-export async function signedInWithSession({ db, now }: Context, request: FastifyRequest, reply: FastifyReply): Promise<string | undefined> {
-  const token = bearerToken(request);
-  const identity = token === undefined ? undefined : await identify(db, token, now());
+export async function signedInWithSession(context: Context, request: FastifyRequest, reply: FastifyReply): Promise<string | undefined> {
+  const identity = await identityOf(context, request);
   if (identity === undefined) void reply.code(401).send({ error: "Sign in first" });
   else if (identity.kind !== "session") void reply.code(403).send({ error: "A Personal Access Token cannot do this; sign in instead", refusal: "forbidden" });
   return identity?.kind === "session" ? identity.memberId : undefined;
+}
+
+/** The signed-in System Administrator, or undefined with a 401 or 403 already sent. */
+export async function signedInAsSystemAdministrator(context: Context, request: FastifyRequest, reply: FastifyReply): Promise<string | undefined> {
+  const memberId = await signedInWithSession(context, request, reply);
+  if (memberId === undefined) return undefined;
+  const found = await context.db.selectFrom("system_administrators").select("member_id").where("member_id", "=", memberId).executeTakeFirst();
+  if (found === undefined) void reply.code(403).send({ error: "Only a System Administrator can do this", refusal: "forbidden" });
+  return found?.member_id;
 }
 
 /**

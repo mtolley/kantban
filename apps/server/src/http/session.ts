@@ -3,8 +3,13 @@ import { sql, type Transaction } from "kysely";
 import { z } from "zod";
 import type { Db } from "../db/connect.ts";
 import type { Database } from "../db/schema.ts";
+import type { Queryable } from "../db/store.ts";
+import { uuidv7 } from "../ids.ts";
+import { readInstall } from "../install.ts";
+import { beginSignIn, completeSignIn, type Claims } from "../oidc.ts";
 import { hashPassword, verifyPassword } from "../passwords.ts";
-import { issueSession, revokeToken, supersedeCredentials } from "../tokens.ts";
+import { issueOidcSession, issueSession, revokeToken, supersedeCredentials } from "../tokens.ts";
+import { memberNames, named } from "../views/members.ts";
 import { bearerToken, noContent, problem, signedIn, signedInWithSession, text, type Context } from "./context.ts";
 
 const LOCKOUT_FAILURES = 3;
@@ -37,6 +42,8 @@ export const sessionRoutes =
             .where("disabled", "=", false)
             .executeTakeFirst();
           if (!(await verifyPassword(password, account?.password_hash))) return undefined;
+          // In OIDC Login Mode only System Administrators' Local Accounts work: their way in if the identity provider fails.
+          if ((await readInstall(tx)).loginMode === "oidc" && !(await isSystemAdministrator(tx, account!.member_id))) return undefined;
           // Issued under the credential version just checked, so a reset racing this sign-in voids it.
           return { memberId: account!.member_id, token: await issueSession(tx, account!.member_id, at, account!.credential_version) };
         });
@@ -52,17 +59,82 @@ export const sessionRoutes =
       {
         schema: {
           summary: "Who is signed in",
-          response: { 200: z.object({ memberId: z.string(), username: z.string().nullable(), systemAdministrator: z.boolean() }), 401: problem },
+          response: {
+            200: z.object({
+              memberId: z.string(),
+              name: z.string(),
+              /** Their Local Account's username, if they have one. */
+              username: z.string().nullable(),
+              systemAdministrator: z.boolean(),
+              /** How they sign in: with a Local Account's password, or through the identity provider. */
+              loginMethod: z.enum(["local", "oidc"]),
+            }),
+            401: problem,
+          },
         },
       },
       async (request, reply) => {
         const memberId = await signedIn(context, request, reply);
         if (memberId === undefined) return reply;
-        const [account, administrator] = await Promise.all([
+        const [account, systemAdministrator, install, names] = await Promise.all([
           db.selectFrom("local_accounts").select("username").where("member_id", "=", memberId).executeTakeFirst(),
-          db.selectFrom("system_administrators").select("member_id").where("member_id", "=", memberId).executeTakeFirst(),
+          isSystemAdministrator(db, memberId),
+          readInstall(db),
+          memberNames(db, [memberId]),
         ]);
-        return { memberId, username: account?.username ?? null, systemAdministrator: administrator !== undefined };
+        const local = account !== undefined && (install.loginMode === "local" || systemAdministrator);
+        return { ...named(names, memberId), memberId, username: account?.username ?? null, systemAdministrator, loginMethod: local ? "local" : "oidc" } as const;
+      },
+    );
+
+    app.post(
+      "/v1/session/oidc/start",
+      {
+        schema: {
+          summary: "Begin signing in through the identity provider: send the browser to authorizationUrl",
+          description: "Keep `state`; the identity provider sends the browser back to the install's redirectUri with `code` and `state`, which must match.",
+          response: { 200: z.object({ authorizationUrl: z.string(), state: z.string() }), 409: problem, 503: problem },
+        },
+      },
+      async (_request, reply) => {
+        const install = await readInstall(db);
+        if (install.loginMode !== "oidc" || install.identityProvider === null) {
+          return reply.code(409).send({ error: "This install signs Members in with Local Accounts", refusal: "conflict" });
+        }
+        try {
+          return await beginSignIn(db, install.identityProvider, now());
+        } catch {
+          return reply.code(503).send({ error: "The identity provider cannot be reached; try again shortly" });
+        }
+      },
+    );
+
+    app.post(
+      "/v1/session/oidc",
+      {
+        schema: {
+          summary: "Finish signing in through the identity provider with the code and state it sent back",
+          body: z.object({ code: text, state: text }).strict(),
+          response: { 201: z.object({ token: z.string(), memberId: z.string() }), 401: problem, 409: problem },
+        },
+      },
+      async (request, reply) => {
+        const install = await readInstall(db);
+        if (install.loginMode !== "oidc" || install.identityProvider === null) {
+          return reply.code(409).send({ error: "This install signs Members in with Local Accounts", refusal: "conflict" });
+        }
+        const at = now();
+        const claims = await completeSignIn(db, install.identityProvider, request.body, at);
+        if (claims === undefined) return reply.code(401).send({ error: "That sign-in could not be completed; start again" });
+        const outcome = await db.transaction().execute(async (tx) => {
+          const memberId = await memberFor(tx, claims, at);
+          await tx
+            .insertInto("sign_in_log")
+            .values({ at, username: claims.email ?? claims.subject, address: request.ip, member_id: memberId, succeeded: true })
+            .execute();
+          return { memberId, token: await issueOidcSession(tx, memberId, at, claims.refreshToken) };
+        });
+        return reply.code(201).send(outcome);
       },
     );
 
@@ -101,6 +173,35 @@ export const sessionRoutes =
       },
     );
   };
+
+const isSystemAdministrator = async (db: Queryable, memberId: string) =>
+  (await db.selectFrom("system_administrators").select("member_id").where("member_id", "=", memberId).executeTakeFirst()) !== undefined;
+
+/**
+ * The Member someone who signed in through the identity provider is. Known by subject: that Member. Otherwise an
+ * email the identity provider vouches for claims the identity waiting for it (a Grant made by email, or a
+ * migrated Local Account). Otherwise they are new, and hold nothing until someone makes them a Grant.
+ */
+async function memberFor(tx: Transaction<Database>, claims: Claims, at: Date): Promise<string> {
+  const known = await tx.selectFrom("oidc_identities").select("member_id").where("subject", "=", claims.subject).executeTakeFirst();
+  if (known !== undefined) {
+    if (claims.name !== undefined) await tx.updateTable("oidc_identities").set({ name: claims.name }).where("member_id", "=", known.member_id).execute();
+    return known.member_id;
+  }
+  const byEmail =
+    claims.email === undefined
+      ? undefined
+      : await tx.selectFrom("oidc_identities").select(["member_id", "subject"]).where(sql<boolean>`lower(email) = lower(${claims.email})`).executeTakeFirst();
+  if (byEmail !== undefined && byEmail.subject === null && claims.emailVerified) {
+    await tx.updateTable("oidc_identities").set({ subject: claims.subject, name: claims.name ?? null }).where("member_id", "=", byEmail.member_id).execute();
+    return byEmail.member_id;
+  }
+  const memberId = uuidv7(at);
+  // An email already spoken for stays with whoever holds it.
+  const email = claims.email === undefined || byEmail !== undefined ? null : claims.email.toLowerCase();
+  await tx.insertInto("oidc_identities").values({ member_id: memberId, subject: claims.subject, email, name: claims.name ?? claims.email ?? null }).execute();
+  return memberId;
+}
 
 /**
  * One attempt at a password for a username from an address: refused if locked out, otherwise `check` runs and

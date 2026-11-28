@@ -57,7 +57,7 @@ Shown at every Level, computed from History (ADR 0002): Throughput, Cycle Time, 
 - **Re-parenting a Work Item**: allowed within its Level Scheme. The derived States of both the old and new parents update.
 - **Moving a Work Item to another Board**: allowed between Boards at the same Level. It lands in the first Column mapped to its current State and keeps its History.
 - **Archiving**: nothing is deleted. Archived items are hidden and excluded from all metrics, past ones included. Archiving a parent detaches its children rather than archiving them.
-- **Leavers**: a Member disabled in the identity provider (or a disabled Local Account) is detected at sign-in. Their Grants are revoked and they are removed as Owner from Work Items that are not Done. kantban itself is recorded as the actor (`system`), with what triggered it; a System Administrator can also offboard a Member by hand.
+- **Leavers**: disabling a Local Account offboards its Member: their Grants are revoked and they are removed as Owner from Work Items that are not Done. A System Administrator can also offboard any Member by hand. A Member disabled in the identity provider loses their Session within the hour and cannot sign in again, but is not offboarded automatically (ADR 0010). When kantban itself makes a change it is recorded as the actor (`system`).
 
 ## Out of scope for the prototype
 
@@ -69,7 +69,8 @@ AI agents as participants, Classes of Service, Flow Efficiency, provisioning syn
 - In Local Login Mode, creating a Local Account means making its first Grant, so it requires a Delegable Grant and follows the usual Grant rules.
 - A Local Account can be reset or disabled only by a System Administrator, or by someone whose Delegable Grants cover every Organization where that account holds a Grant, at the same Role or higher.
 - Only a System Administrator can reset a System Administrator's Local Account, or a Local Account that holds no Grants.
-- In OIDC Login Mode, only System Administrators' Local Accounts work. Switching from Local to OIDC offers a one-time migration that matches Local Accounts to OIDC identities by email.
+- In OIDC Login Mode, only System Administrators' Local Accounts work. Switching from Local to OIDC offers a one-time migration that matches Local Accounts to OIDC identities by email; the System Administrator supplies each username's email (ADR 0010).
+- In OIDC Login Mode a Grant can be made to an email address; whoever signs in with that verified email holds it.
 - A Local Account has a unique, case-insensitive username (letters, digits, `.`, `_`, `-`). The only password rule is that it cannot be empty.
 - After three failed sign-ins for the same username from the same address, further attempts from that address are refused for 30 minutes. A failed sign-in never reveals whether the username exists. Sign-ins and failures are kept in a sign-in log, separate from History.
 - Disabling a Local Account offboards its Member. Whoever may reset an account may disable it, except their own, and the last System Administrator with a working Local Account cannot be disabled.

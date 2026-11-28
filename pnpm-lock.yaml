@@ -25,6 +25,9 @@ importers:
       hash-wasm:
         specifier: ^4.13.0
         version: 4.13.0
+      jose:
+        specifier: ^6.2.18
+        version: 6.2.18
       kysely:
         specifier: ^0.29.9
         version: 0.29.9
@@ -1310,6 +1313,10 @@ packages:
     optionalDependencies:
       '@pkgjs/parseargs': 0.11.0
     dev: true
+
+  /jose@6.2.18:
+    resolution: {integrity: sha512-doV4thUwgkrycJH4yLeqwTGIIZphHl+pk7CPReuMIhYhncmgzdko85MaCG4YQFTxqMFr1/oEH32tZuKKovcDEg==}
+    dev: false
 
   /json-schema-ref-resolver@3.0.1:
     resolution: {integrity: sha512-w+HwgljXpVwZ3IidoUR1qPZxSOQ+NRQWuVe6a5pe8XbHsNZE4UAwVPUvzZagn7yBKbJtt6UJnRFYbNTRPZI45Q==}

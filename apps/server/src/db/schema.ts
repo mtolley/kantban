@@ -48,7 +48,17 @@ export interface Database {
     /** Personal Access Tokens only. */
     id: string | null;
     name: string | null;
+    /** Sessions begun through the identity provider only. */
+    idp_refresh_token: string | null;
+    idp_checked_at: Date | null;
   };
+  install: {
+    only_row: Generated<boolean>;
+    login_mode: string;
+    identity_provider: ColumnType<IdentityProviderSettings | null, string | null, string | null>;
+  };
+  oidc_identities: { member_id: string; subject: string | null; email: string | null; name: string | null };
+  oidc_sign_ins: { state_hash: string; nonce: string; code_verifier: string; created_at: Date };
   sign_in_log: { id: Generated<string>; at: Date; username: string; address: string; member_id: string | null; succeeded: boolean };
   idempotency_keys: {
     key: string;
@@ -57,3 +67,6 @@ export interface Database {
     created_at: ColumnType<Date, Date, never>;
   };
 }
+
+/** How kantban reaches the install's OpenID Connect identity provider. */
+export type IdentityProviderSettings = { issuer: string; clientId: string; clientSecret: string; redirectUri: string; scopes: string };

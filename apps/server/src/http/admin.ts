@@ -1,6 +1,8 @@
 import type { HistoryEntry } from "@kantban/domain";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
+import { sql } from "kysely";
 import { z } from "zod";
+import { readInstall } from "../install.ts";
 import { uuidv7 } from "../ids.ts";
 import { loadOrganizationTree } from "../views/organizations.ts";
 import { noContent, perform, problem, signedIn, text, type Context } from "./context.ts";
@@ -103,23 +105,37 @@ export const adminRoutes =
       {
         schema: {
           summary: "Grant a Member a Role on an Organization and everything below it",
+          description: "Name the Member by memberId or, in OIDC Login Mode, by the email they sign in with: someone who has never signed in gets the Grant when they first do.",
           params: params.organizationId,
-          body: z.object({ memberId: z.string(), role: z.enum(ROLES), delegable: z.boolean() }).strict(),
+          body: z.object({ memberId: z.string().optional(), email: z.email().optional(), role: z.enum(ROLES), delegable: z.boolean() }).strict(),
           response: { 201: created, ...refusals },
         },
       },
       async (request, reply) => {
         const actor = await signedIn(context, request, reply);
         if (actor === undefined) return reply;
-        const { memberId, role, delegable } = request.body;
-        const result = await perform(context, request, reply, actor, {
-          kind: "grant",
-          grantId: uuidv7(now()),
-          memberId,
-          organizationId: request.params.organizationId,
-          role,
-          delegable,
-        });
+        const { email, role, delegable } = request.body;
+        if ((request.body.memberId === undefined) === (email === undefined)) {
+          return reply.code(422).send({ error: "Name the Member by memberId or by email, not both", refusal: "invalid" });
+        }
+        if (email !== undefined && (await readInstall(db)).loginMode !== "oidc") {
+          return reply.code(409).send({ error: "Granting by email needs OIDC Login Mode; create a Local Account instead", refusal: "conflict" });
+        }
+        const known = email === undefined ? undefined : await db.selectFrom("oidc_identities").select("member_id").where(sql<boolean>`lower(email) = lower(${email})`).executeTakeFirst();
+        const memberId = request.body.memberId ?? known?.member_id ?? uuidv7(now());
+        const result = await perform(
+          context,
+          request,
+          reply,
+          actor,
+          { kind: "grant", grantId: uuidv7(now()), memberId, organizationId: request.params.organizationId, role, delegable },
+          // Someone not yet known is recorded by email in the same transaction; their first sign-in claims it.
+          email === undefined || known !== undefined
+            ? undefined
+            : async (tx) => {
+                await tx.insertInto("oidc_identities").values({ member_id: memberId, subject: null, email: email.toLowerCase(), name: null }).execute();
+              },
+        );
         return result.ok ? reply.code(201).send({ id: first(result.history, "grantMade").grantId }) : reply;
       },
     );

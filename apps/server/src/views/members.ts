@@ -9,6 +9,11 @@ export async function memberNames(db: Queryable, ids: string[]): Promise<Map<str
   for (const a of await db.selectFrom("local_accounts").select(["member_id", "username"]).where("member_id", "in", wanted).execute()) {
     names.set(a.member_id, a.username);
   }
+  // Someone known to the identity provider goes by the name it gives, or by their email until they first sign in.
+  for (const i of await db.selectFrom("oidc_identities").select(["member_id", "name", "email"]).where("member_id", "in", wanted).execute()) {
+    const name = i.name ?? i.email;
+    if (name !== null) names.set(i.member_id, name);
+  }
   return names;
 }
 
@@ -34,7 +39,10 @@ export async function loadDirectory(db: Queryable, viewer: MemberId): Promise<Li
   const everyone = rights.systemAdministrators.includes(viewer);
   const visible = rights.grants.filter((g) => permits(rights, viewer, { kind: "view", organizationId: g.organizationId }).allowed);
   const ids = new Set(visible.map((g) => g.memberId));
-  if (everyone) for (const id of [...rights.systemAdministrators, ...rights.accounts.map((a) => a.memberId)]) ids.add(id);
+  if (everyone) {
+    const identities = await db.selectFrom("oidc_identities").select("member_id").execute();
+    for (const id of [...rights.systemAdministrators, ...rights.accounts.map((a) => a.memberId), ...identities.map((i) => i.member_id)]) ids.add(id);
+  }
   const names = await memberNames(db, [...ids]);
   return [...ids]
     .map((id) => ({

@@ -11,7 +11,7 @@ The user said: take kantban through to the finished product. They authorised eve
 - [x] Slice 4, live updates (ADR 0009), merged to `main`.
 - [x] Rest of the API: `GET /v1/work-items/{id}`, `…/tree`, `…/history`, `…/metrics`, `GET /v1/boards/{id}/metrics`; Dependencies, Owners, archiving, re-parenting, hand-over to another Board, offboarding; cards show open Dependencies and Reopens, Boards show Breaches; a member directory; idempotency keys deleted after 24 hours.
 - [x] Personal Access Tokens (managing them takes a Session; they survive the Member's own password change but not a reset, disabling or offboarding).
-- [ ] Login Mode and OIDC, the one-time migration, leavers detected at sign-in.
+- [x] Login Mode and OIDC (ADR 0010): the migration takes a username-to-email map; a refused refresh ends the Session but does not offboard.
 - [ ] `apps/web`: React + Vite single-page app, served by the server.
 - [ ] Packaging and CI: Dockerfile, docker-compose, Helm chart, zipped distribution (PGlite), GitHub Actions, lint with the ADR 0004 rule.
 - [ ] Final pass: code review, browser end-to-end test, README, tag `v1.0.0` locally.
@@ -19,7 +19,7 @@ The user said: take kantban through to the finished product. They authorised eve
 ## Where things stand
 
 - Everything listed as done in the plan is on `main` locally; `origin/main` is behind.
-- Tests when this was last updated: 221 domain, 115 server, all passing; typecheck clean.
+- Tests when this was last updated: 221 domain, 136 server, all passing; typecheck clean.
 - Server tests share a fixture, `apps/server/src/test/enterprise.ts`. Deliberate-break checks have been run only for live updates so far; run one over the later slices in the final pass.
 
 ## How we work (the user expects this)
