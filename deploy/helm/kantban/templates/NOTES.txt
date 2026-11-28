@@ -18,6 +18,12 @@ externalDatabase.url to a Postgres you manage.
 WARNING: admin.password is empty, so a new install cannot create its first System Administrator and
 will not start. Set admin.password (or admin.existingSecret) and upgrade.
 {{- end }}
+{{- if and .Values.ingress.enabled (not .Values.trustedProxies) }}
+
+WARNING: the ingress is enabled but trustedProxies is empty, so kantban sees every sign-in as coming from
+the ingress. Three wrong passwords for a username would lock it out for everyone. Set trustedProxies to
+your ingress controller's address range.
+{{- end }}
 
 Live updates use long-lived HTTP responses. If a proxy in front of kantban buffers responses or closes
 idle connections sooner than 60 seconds, Boards fall back to reconnecting; raise its read timeout.

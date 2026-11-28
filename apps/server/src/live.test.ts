@@ -9,6 +9,7 @@ import { readSnapshot } from "./db/store.ts";
 import { announceBoardChanges, listenForBoardChanges, type BoardChanges } from "./live/board-changes.ts";
 import { prepare } from "./start.ts";
 import { freshDatabaseUrl } from "./test/database.ts";
+import { identityProvider } from "./test/identity-provider.ts";
 
 const HOUR = 60 * 60 * 1000;
 const cleanups: (() => Promise<void>)[] = [];
@@ -316,6 +317,25 @@ describe("Access ending mid-stream", () => {
     await app.inject({ method: "DELETE", url: "/v1/session", headers: as(vic) });
     expect(await stream.next()).toEqual({ event: "accessEnded", data: {} });
     await stream.closed();
+  });
+
+  test("a stream begun through the identity provider ends when the identity provider refuses to re-confirm it", async () => {
+    const { app, db, origin, clock, admin } = await enterprise(50);
+    const idp = await identityProvider();
+    cleanups.push(idp.close);
+    const put = (url: string, payload: object) => app.inject({ method: "PUT", url, headers: as(admin), payload });
+    await put("/v1/install/identity-provider", { issuer: idp.issuer, clientId: idp.clientId, clientSecret: idp.clientSecret, redirectUri: "https://kantban.example.test/sign-in/callback" });
+    await put("/v1/install/login-mode", { mode: "oidc" });
+    await app.inject({ method: "POST", url: "/v1/organizations/mri/grants", headers: as(admin), payload: { email: "nina@example.test", role: "Viewer", delegable: false } });
+    idp.person("sub-nina", { email: "nina@example.test" });
+    const started = (await app.inject({ method: "POST", url: "/v1/session/oidc/start" })).json();
+    const nina = (await app.inject({ method: "POST", url: "/v1/session/oidc", payload: idp.signIn(started.authorizationUrl, "sub-nina") })).json().token;
+    const stream = await subscribe(origin, "mri-board", nina);
+    idp.person("sub-nina", { disabled: true });
+    clock.now = new Date(clock.now.getTime() + HOUR + 1000);
+    // Keep the Session from idling out: only the identity provider's refusal should end the stream.
+    await db.updateTable("tokens").set({ last_used_at: clock.now }).execute();
+    expect(await stream.next()).toEqual({ event: "accessEnded", data: {} });
   });
 
   test("heartbeats do not keep an idle Session alive", async () => {

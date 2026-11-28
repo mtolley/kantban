@@ -109,6 +109,16 @@ describe("Signing in through the identity provider", () => {
     expect(await organizationsSeenBy(e, token)).toEqual([]);
   });
 
+  test("signing in first with an unverified email does not capture a Grant made to that email later", async () => {
+    const { e, idp } = await oidcInstall();
+    idp.person("sub-impostor", { email: "cfo@example.test", emailVerified: false });
+    const impostor = (await oidcSignIn(e, idp, "sub-impostor")).json().token;
+    await e.api.post(e.admin, "/v1/organizations/mri/grants", { email: "cfo@example.test", role: "Viewer", delegable: false });
+    idp.person("sub-cfo", { email: "cfo@example.test" });
+    const cfo = (await oidcSignIn(e, idp, "sub-cfo")).json().token;
+    expect([await organizationsSeenBy(e, impostor), await organizationsSeenBy(e, cfo)]).toEqual([[], ["MRI"]]);
+  });
+
   test("they are the same Member each time, even if their email changes at the identity provider", async () => {
     const { e, idp } = await oidcInstall();
     idp.person("sub-nina", { email: "nina@example.test" });
@@ -191,12 +201,44 @@ describe("The one-time migration from Local to OIDC", () => {
     expect([switched.json().migrated, switched.json().unmatched]).toEqual([[], ["carl", "pat", "vic"]]);
   });
 
+  test("can be run again after going back to Local, correcting an email, without anyone losing their identity", async () => {
+    const { e, idp } = await withIdentityProvider();
+    const pat = (await e.api.post(e.carl, "/v1/personal-access-tokens", { name: "CI" })).json().token;
+    await e.api.put(e.admin, "/v1/install/login-mode", { mode: "oidc", emails: { carl: "wrong@example.test" } });
+    await e.api.put(e.admin, "/v1/install/login-mode", { mode: "local" });
+    const again = await e.api.put(e.admin, "/v1/install/login-mode", { mode: "oidc", emails: { carl: "carl@example.test" } });
+    idp.person("sub-carl", { email: "carl@example.test" });
+    expect([again.statusCode, again.json().migrated, (await oidcSignIn(e, idp, "sub-carl")).json().memberId, (await e.api.get(pat, "/v1/session")).statusCode]).toEqual([
+      200,
+      [{ username: "carl", email: "carl@example.test" }],
+      e.carlId,
+      200,
+    ]);
+  });
+
+  test("someone already matched stays matched when the migration runs again without their email", async () => {
+    const { e } = await withIdentityProvider();
+    await e.api.put(e.admin, "/v1/install/login-mode", { mode: "oidc", emails: { carl: "carl@example.test" } });
+    await e.api.put(e.admin, "/v1/install/login-mode", { mode: "local" });
+    const again = (await e.api.put(e.admin, "/v1/install/login-mode", { mode: "oidc" })).json();
+    expect([again.migrated, again.unmatched]).toEqual([[{ username: "carl", email: "carl@example.test" }], ["pat", "vic"]]);
+  });
+
+  test("the member directory still gives each Local Account's username once Members go by another name", async () => {
+    const { e } = await withIdentityProvider();
+    await e.api.put(e.admin, "/v1/install/login-mode", { mode: "oidc", emails: { carl: "carl@example.test" } });
+    const carl = (await e.api.get(e.admin, "/v1/members")).json().find((m: { id: string }) => m.id === e.carlId);
+    expect([carl.name, carl.username]).toEqual(["carl@example.test", "carl"]);
+  });
+
   test("going back to Local Login Mode lets Local Accounts in again and keeps OIDC identities out", async () => {
     const { e, idp } = await oidcInstall();
     idp.person("sub-nina", { email: "nina@example.test" });
     const nina = (await oidcSignIn(e, idp, "sub-nina")).json().token;
+    // Managing tokens takes a Session, so Nina makes hers before the switch.
+    const ninaToken = (await e.api.post(nina, "/v1/personal-access-tokens", { name: "CI" })).json().token;
     await e.api.put(e.admin, "/v1/install/login-mode", { mode: "local" });
-    expect([typeof (await signIn(e.app, "carl")), (await e.api.get(nina, "/v1/session")).statusCode]).toEqual(["string", 401]);
+    expect([typeof (await signIn(e.app, "carl")), (await e.api.get(nina, "/v1/session")).statusCode, (await e.api.get(ninaToken, "/v1/session")).statusCode]).toEqual(["string", 401, 401]);
   });
 });
 
@@ -212,6 +254,26 @@ describe("A Member disabled in the identity provider", () => {
     const later = (await e.api.get(token, "/v1/session")).statusCode;
     const grants = (await e.api.get(e.admin, "/v1/members")).json().find((m: { id: string }) => m.id === memberId).grants.length;
     expect([atOnce, later, grants]).toEqual([200, 401, 1]);
+  });
+
+  test("pointing the install at a different identity provider signs out everyone who came through the old one", async () => {
+    const { e, idp, settings } = await oidcInstall();
+    idp.person("sub-nina", { email: "nina@example.test" });
+    const nina = (await oidcSignIn(e, idp, "sub-nina")).json().token;
+    const other = await identityProvider();
+    closing.push(other.close);
+    await e.api.put(e.admin, "/v1/install/identity-provider", { ...settings, issuer: other.issuer });
+    expect((await e.api.get(nina, "/v1/session")).statusCode).toBe(401);
+  });
+
+  test("an identity-provider sign-in never counts towards a Local Account's sign-in record", async () => {
+    const { e, idp } = await oidcInstall();
+    // A subject that happens to be a Local Account's username, from a provider that gives no email.
+    idp.person("admin", {});
+    const logged = async () => (await e.db.selectFrom("sign_in_log").select("id").where("username", "=", "admin").execute()).length;
+    const before = await logged();
+    const signedIn = await oidcSignIn(e, idp, "admin");
+    expect([signedIn.statusCode, (await logged()) - before]).toEqual([201, 0]);
   });
 
   test("a Member still enabled carries on past the hour", async () => {

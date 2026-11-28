@@ -29,8 +29,21 @@ export async function loadAround(
           .selectAll()
           .where((eb) => eb.or([eb("dependent_id", "in", family), eb("depends_on_id", "in", family)]))
           .execute();
+  // Metrics for a past moment replay History, so what a since-removed Dependency pointed at is needed too.
+  const once =
+    family.length === 0
+      ? []
+      : await db
+          .selectFrom("history")
+          .select(sql<string>`payload->>'dependsOnId'`.as("depends_on_id"))
+          .distinct()
+          .where("kind", "=", "dependencyAdded")
+          .where("work_item_id", "in", family)
+          .execute();
   const known = new Set(family);
-  const otherEnds = [...new Set(dependencies.flatMap((d) => [d.dependent_id, d.depends_on_id]))].filter((id) => !known.has(id));
+  const otherEnds = [...new Set([...dependencies.flatMap((d) => [d.dependent_id, d.depends_on_id]), ...once.map((h) => h.depends_on_id)])].filter(
+    (id) => !known.has(id),
+  );
   const items = [...family, ...(options.otherEnds === "withRelatives" ? await withRelatives(db, otherEnds) : otherEnds)];
   const boards = items.length === 0 ? [] : await db.selectFrom("work_items").select("board_id").distinct().where("id", "in", items).execute();
   const [rights, flow, stored] = await Promise.all([

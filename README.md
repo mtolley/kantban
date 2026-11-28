@@ -71,7 +71,7 @@ The server reads these from its environment.
 | `KANTBAN_ADMIN_USERNAME`, `KANTBAN_ADMIN_PASSWORD` | The first System Administrator. Used only when starting on an empty database. |
 | `KANTBAN_ENTERPRISE_NAME` | The name of the top Organization. Used only on first start. Default `Enterprise`. |
 | `PORT` | The port to listen on. Default `8080`. Also `--port`. |
-| `KANTBAN_TRUSTED_PROXIES` | Comma-separated addresses or ranges of proxies whose `X-Forwarded-For` is believed, so sign-in lockout sees real client addresses. |
+| `KANTBAN_TRUSTED_PROXIES` | Comma-separated addresses or ranges of proxies whose `X-Forwarded-For` is believed, so sign-in lockout sees real client addresses. Set it whenever kantban is behind a proxy: otherwise three wrong passwords for a username lock that username out for everyone. |
 | `KANTBAN_WEB_ROOT` | Where the built web app is, if not beside the server. |
 | `KANTBAN_DATA_DIR` | Where evaluation mode keeps its database. Default `./kantban-data`. Also `--data-dir`. |
 

@@ -61,7 +61,7 @@ export type WorkItem = Summary & {
 export type TreeNode = Summary & { ageMs: number | null; cycleTimeMs: number | null; openDependencies: number; children: TreeNode[] };
 export type HistoryEntry = { position: number; at: string; actor: Named; kind: string; change: Record<string, unknown> };
 export type BoardMetrics = { from: string; to: string; throughput: number; wip: number; breaches: number; openDependencyAgesMs: number[]; cycleTimesMs: number[] };
-export type Member = { id: string; name: string; systemAdministrator: boolean; disabled: boolean | null; grants: { id: string; organizationId: string; role: Role; delegable: boolean }[] };
+export type Member = { id: string; name: string; username: string | null; systemAdministrator: boolean; disabled: boolean | null; grants: { id: string; organizationId: string; role: Role; delegable: boolean }[] };
 export type PersonalAccessToken = { id: string; name: string; createdAt: string; lastUsedAt: string; expiresAt: string };
 export type Install = { loginMode: "local" | "oidc"; identityProvider: { issuer: string; clientId: string; redirectUri: string; scopes: string } | null };
 

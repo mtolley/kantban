@@ -13,14 +13,17 @@ admin:
   username: admin
   # Required on first install unless existingSecret is set. Change the password after signing in.
   password: ""
-  # A Secret you manage, holding the key "admin-password" (and "database-url" if postgresql.enabled is false).
+  # A Secret you manage instead of the chart's own. It must hold the keys "admin-password" and "database-url",
+  # and also "postgres-password" while postgresql.enabled is true.
   existingSecret: ""
 
 # The name of the Root Organization, used only on first start.
 enterpriseName: Enterprise
 
 # Proxies whose X-Forwarded-For is believed, so sign-in lockout sees each client's real address.
-# For example the pod network of your ingress controller: ["10.0.0.0/8"].
+# Set this whenever kantban sits behind an ingress or load balancer, for example to the pod network of your
+# ingress controller: ["10.0.0.0/8"]. Without it every client appears to come from the proxy, so three wrong
+# passwords for a username lock that username out for everyone for 30 minutes.
 trustedProxies: []
 
 postgresql:

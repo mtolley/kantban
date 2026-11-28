@@ -130,7 +130,9 @@ export const sessionRoutes =
           const memberId = await memberFor(tx, claims, at);
           await tx
             .insertInto("sign_in_log")
-            .values({ at, username: claims.email ?? claims.subject, address: request.ip, member_id: memberId, succeeded: true })
+            // Marked so it can never be taken for a Local Account's username (which cannot contain a colon),
+            // and so never counts towards or against a Local Account's lockout.
+            .values({ at, username: `oidc:${claims.email ?? claims.subject}`, address: request.ip, member_id: memberId, succeeded: true })
             .execute();
           return { memberId, token: await issueOidcSession(tx, memberId, at, claims.refreshToken) };
         });
@@ -197,8 +199,9 @@ async function memberFor(tx: Transaction<Database>, claims: Claims, at: Date): P
     return byEmail.member_id;
   }
   const memberId = uuidv7(at);
-  // An email already spoken for stays with whoever holds it.
-  const email = claims.email === undefined || byEmail !== undefined ? null : claims.email.toLowerCase();
+  // Only a verified email is recorded, and one already spoken for stays with whoever holds it. Otherwise
+  // someone could sign in once under another person's address and wait for a Grant to be made to it.
+  const email = claims.email === undefined || !claims.emailVerified || byEmail !== undefined ? null : claims.email.toLowerCase();
   await tx.insertInto("oidc_identities").values({ member_id: memberId, subject: claims.subject, email, name: claims.name ?? claims.email ?? null }).execute();
   return memberId;
 }

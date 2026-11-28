@@ -2,7 +2,7 @@ import type { ServerResponse } from "node:http";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
 import type { BoardChanges } from "../live/board-changes.ts";
-import { authenticate } from "../tokens.ts";
+import { authenticate, stillConfirmed } from "../tokens.ts";
 import { canViewBoard } from "../views/board.ts";
 import { bearerToken, problem, signedIn, type Context } from "./context.ts";
 
@@ -57,7 +57,9 @@ export const eventRoutes =
         let busy = false;
         let ended = false;
         const stillAllowed = async () =>
-          (await authenticate(db, token, now(), { use: false })) === member && (await canViewBoard(db, boardId, member));
+          (await authenticate(db, token, now(), { use: false })) === member &&
+          (await stillConfirmed(db, token, now())) &&
+          (await canViewBoard(db, boardId, member));
         const pump = async () => {
           if (busy || ended) return;
           busy = true;

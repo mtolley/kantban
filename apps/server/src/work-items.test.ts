@@ -284,6 +284,44 @@ describe("Dependencies", () => {
     expect((await e.api.get(e.vic, `/v1/work-items/${mri}`)).json().details.waitingOn).toEqual([{ id, open: true, workItem: null }]);
   });
 
+  test("a Board's metrics for a past period are right even after a Dependency that was closed then is removed", async () => {
+    const e = await enterprise();
+    const [mri, ct] = [await e.add("mri-board", "m-todo", "MRI story"), await e.add("ct-board", "c-todo", "CT story")];
+    const id = (await e.api.post(e.carl, `/v1/work-items/${mri}/dependencies`, { dependsOnId: ct })).json().id;
+    await e.later(DAY);
+    await e.move(ct, "c-done");
+    await e.later(DAY);
+    const then = e.clock.now.toISOString();
+    await e.later(DAY);
+    await e.api.delete(e.carl, `/v1/dependencies/${id}`);
+    await e.later(DAY);
+    // At `then` the Dependency existed but was closed, because the CT story was already Done.
+    const metrics = (await e.api.get(e.carl, `/v1/boards/mri-board/metrics?to=${then}`)).json();
+    expect(metrics.openDependencyAgesMs).toEqual([]);
+  });
+
+  test("History names no Work Item its reader cannot see", async () => {
+    const e = await enterprise();
+    const [mri, ct] = [await e.add("mri-board", "m-todo", "MRI story"), await e.add("ct-board", "c-todo", "CT story")];
+    await e.api.post(e.carl, `/v1/work-items/${mri}/dependencies`, { dependsOnId: ct });
+    await e.api.put(e.carl, `/v1/work-items/${mri}/parent`, { parentId: "triage" });
+    await e.api.put(e.carl, `/v1/work-items/${mri}/parent`, { parentId: null });
+    const changes = async (token: string) => (await e.api.get(token, `/v1/work-items/${mri}/history`)).json().slice(1).map((h: { change: object }) => h.change);
+    // Carl sees CT and Imaging; Vic sees only MRI, and the Initiative is no longer this Story's parent.
+    expect([await changes(e.carl), await changes(e.vic)]).toEqual([
+      [
+        { dependencyId: expect.any(String), dependentId: mri, dependsOnId: ct },
+        { workItemId: mri, from: null, to: "triage" },
+        { workItemId: mri, from: "triage", to: null },
+      ],
+      [
+        { dependencyId: expect.any(String), dependentId: mri, dependsOnId: null },
+        { workItemId: mri, from: null, to: null },
+        { workItemId: mri, from: null, to: null },
+      ],
+    ]);
+  });
+
   test("a Dependency is removed", async () => {
     const e = await enterprise();
     const [mri, ct] = [await e.add("mri-board", "m-todo", "MRI story"), await e.add("ct-board", "c-todo", "CT story")];

@@ -13,7 +13,7 @@ export function InstallPage() {
   const { loginMode, identityProvider } = install.data;
   const redirectUri = `${window.location.origin}/sign-in/callback`;
   // Local Accounts that the migration would consider: everyone with one but System Administrators.
-  const accounts = (members.data ?? []).filter((m) => m.disabled === false && !m.systemAdministrator);
+  const accounts = (members.data ?? []).flatMap((m) => (m.disabled === false && !m.systemAdministrator && m.username !== null ? [{ id: m.id, username: m.username }] : []));
   const switchTo = async (mode: "local" | "oidc") => {
     const given = Object.fromEntries(Object.entries(emails).filter(([, email]) => email.trim() !== ""));
     const ok = await act(async () => setResult(await api.setLoginMode(mode, mode === "oidc" ? given : {})), mode === "oidc" ? "Members now sign in through the identity provider" : "Members now sign in with Local Accounts");
@@ -82,7 +82,7 @@ export function InstallPage() {
           <div className="stack">
             <p>
               Switching signs out everyone but System Administrators. Give the email each person uses at the identity provider and they keep their Grants, Ownership and History.
-              Anyone left blank can no longer sign in; they can be given Grants by email afterwards, as a new Member.
+              Anyone left blank can no longer sign in, unless an earlier switch already matched them; they can be given Grants by email afterwards, as a new Member.
             </p>
             {accounts.length > 0 && (
               <table>
@@ -95,9 +95,9 @@ export function InstallPage() {
                 <tbody>
                   {accounts.map((m) => (
                     <tr key={m.id}>
-                      <td>{m.name}</td>
+                      <td>{m.username}</td>
                       <td>
-                        <input type="email" aria-label={`Email for ${m.name}`} value={emails[m.name] ?? ""} onChange={(event) => setEmails({ ...emails, [m.name]: event.currentTarget.value })} />
+                        <input type="email" aria-label={`Email for ${m.username}`} value={emails[m.username] ?? ""} onChange={(event) => setEmails({ ...emails, [m.username]: event.currentTarget.value })} />
                       </td>
                     </tr>
                   ))}

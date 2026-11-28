@@ -70,7 +70,11 @@ export const installRoutes =
         await db.transaction().execute(async (tx) => {
           const before = (await readInstall(tx)).identityProvider;
           // Subjects mean nothing to a different identity provider: everyone is matched afresh, by email.
-          if (before !== null && before.issuer !== settings.issuer) await tx.updateTable("oidc_identities").set({ subject: null }).execute();
+          if (before !== null && before.issuer !== settings.issuer) {
+            await tx.updateTable("oidc_identities").set({ subject: null }).execute();
+            // And whoever the old identity provider signed in is signed out.
+            await tx.deleteFrom("tokens").where("idp_checked_at", "is not", null).execute();
+          }
           await tx.updateTable("install").set({ identity_provider: JSON.stringify(settings) }).execute();
           await appendHistory(tx, [{ at: now(), actor, kind: "identityProviderSet", issuer: settings.issuer, clientId: settings.clientId }]);
         });
@@ -112,6 +116,12 @@ export const installRoutes =
           if (mode === "local") {
             // Whoever signed in through the identity provider is signed out; Local Accounts work again.
             await tx.deleteFrom("tokens").where("idp_checked_at", "is not", null).execute();
+            // Someone with no Local Account has no way in now, so their Personal Access Tokens go too.
+            await tx
+              .deleteFrom("tokens")
+              .where("member_id", "in", tx.selectFrom("oidc_identities").select("member_id"))
+              .where("member_id", "not in", tx.selectFrom("local_accounts").select("member_id"))
+              .execute();
             await tx.updateTable("install").set({ login_mode: "local" }).execute();
             await appendHistory(tx, [{ at, actor, kind: "loginModeChanged", from: "oidc", to: "local" }]);
             return { mode, migrated: [], unmatched: [] };
@@ -125,18 +135,28 @@ export const installRoutes =
             .where("member_id", "not in", tx.selectFrom("system_administrators").select("member_id"))
             .orderBy(sql`lower(username)`)
             .execute();
-          const taken = new Set((await tx.selectFrom("oidc_identities").select("email").execute()).flatMap((i) => (i.email === null ? [] : [i.email.toLowerCase()])));
+          const identities = await tx.selectFrom("oidc_identities").select(["member_id", "email"]).execute();
+          const holderOf = new Map(identities.flatMap((i) => (i.email === null ? [] : [[i.email.toLowerCase(), i.member_id] as const])));
+          const emailOf = new Map(identities.map((i) => [i.member_id, i.email]));
           const migrated: { username: string; email: string; memberId: string }[] = [];
           const unmatched: { username: string; memberId: string }[] = [];
           for (const account of accounts) {
-            const email = emails.get(account.username.toLowerCase());
-            if (email === undefined || taken.has(email)) {
+            // Matched by an earlier migration: they keep that email unless a new one is given for them.
+            const already = emailOf.get(account.member_id);
+            const email = emails.get(account.username.toLowerCase()) ?? already ?? undefined;
+            const holder = email === undefined ? undefined : holderOf.get(email);
+            if (email === undefined || (holder !== undefined && holder !== account.member_id)) {
               unmatched.push({ username: account.username, memberId: account.member_id });
               continue;
             }
-            taken.add(email);
-            // The same Member, now known by email: nothing that refers to them needs to change.
-            await tx.insertInto("oidc_identities").values({ member_id: account.member_id, subject: null, email, name: null }).execute();
+            holderOf.set(email, account.member_id);
+            // The same Member, now known by email: nothing that refers to them needs to change. A corrected
+            // email is matched afresh at their next sign-in.
+            if (!emailOf.has(account.member_id)) {
+              await tx.insertInto("oidc_identities").values({ member_id: account.member_id, subject: null, email, name: null }).execute();
+            } else if (already !== email) {
+              await tx.updateTable("oidc_identities").set({ email, subject: null }).where("member_id", "=", account.member_id).execute();
+            }
             migrated.push({ username: account.username, email, memberId: account.member_id });
           }
           // Everyone but System Administrators signs in afresh, through the identity provider.

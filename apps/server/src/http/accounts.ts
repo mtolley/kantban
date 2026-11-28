@@ -5,7 +5,7 @@ import { readInstall } from "../install.ts";
 import { hashPassword } from "../passwords.ts";
 import { revokeAllTokens, supersedeCredentials } from "../tokens.ts";
 import { loadDirectory } from "../views/members.ts";
-import { noContent, perform, problem, signedIn, text, type Context } from "./context.ts";
+import { noContent, perform, problem, signedIn, signedInWithSession, text, type Context } from "./context.ts";
 
 const ROLES = ["Viewer", "Contributor", "Board Manager", "Organization Administrator"] as const;
 
@@ -59,7 +59,8 @@ export const accountRoutes =
         },
       },
       async (request, reply) => {
-        const actor = await signedIn(context, request, reply);
+        // A password is a way in: a leaked Personal Access Token must not be able to turn itself into one.
+        const actor = await signedInWithSession(context, request, reply);
         if (actor === undefined) return reply;
         const { memberId } = request.params;
         const hash = await hashPassword(request.body.password);
@@ -104,6 +105,7 @@ export const accountRoutes =
                 name: z.string(),
                 systemAdministrator: z.boolean(),
                 disabled: z.boolean().nullable(),
+                username: z.string().nullable(),
                 grants: z.array(z.object({ id: z.string(), organizationId: z.string(), role: z.string(), delegable: z.boolean() })),
               }),
             ),

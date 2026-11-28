@@ -26,6 +26,8 @@ export type ListedMember = {
   systemAdministrator: boolean;
   /** Whether their Local Account is disabled; null if they have none. */
   disabled: boolean | null;
+  /** Their Local Account's username; null if they have none. */
+  username: string | null;
   /** Their Grants on Organizations the viewer can see. */
   grants: { id: string; organizationId: string; role: string; delegable: boolean }[];
 };
@@ -49,6 +51,7 @@ export async function loadDirectory(db: Queryable, viewer: MemberId): Promise<Li
       ...named(names, id),
       systemAdministrator: rights.systemAdministrators.includes(id),
       disabled: rights.accounts.find((a) => a.memberId === id)?.disabled ?? null,
+      username: rights.accounts.find((a) => a.memberId === id)?.username ?? null,
       grants: visible.filter((g) => g.memberId === id).map((g) => ({ id: g.id, organizationId: g.organizationId, role: g.role, delegable: g.delegable })),
     }))
     .sort((a, b) => a.name.localeCompare(b.name));

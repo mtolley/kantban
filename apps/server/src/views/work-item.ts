@@ -145,8 +145,15 @@ export async function loadWorkItemHistory(db: Queryable, id: string, member: Mem
   const stored = await db.selectFrom("history").select(["id", "payload"]).where("work_item_id", "=", id).orderBy("id").execute();
   const entries = stored.map((h) => ({ position: Number(h.id), entry: reviveHistory(h.payload) }));
   const names = await memberNames(db, entries.map((e) => e.entry.actor));
+  // An entry may name another Work Item: a former parent, or the far end of a Dependency. One the reader
+  // cannot see now is left out, as it is everywhere else.
+  const NAMING: Record<string, string[]> = { dependencyAdded: ["dependsOnId"], dependencyRemoved: ["dependsOnId"], workItemReparented: ["from", "to"] };
+  const mentioned = entries.flatMap(({ entry }) => (NAMING[entry.kind] ?? []).map((key) => (entry as unknown as Record<string, unknown>)[key])).filter((v): v is string => typeof v === "string");
+  const others = mentioned.length === 0 ? undefined : (await loadAround(db, [...new Set(mentioned)])).snapshot;
+  const hidden = (otherId: unknown) => typeof otherId === "string" && (others === undefined || visibilityOf(others, member, otherId) === "none");
   return entries.map(({ position, entry }) => {
     const { at, actor, kind, ...change } = entry as typeof entry & Record<string, unknown>;
+    for (const key of NAMING[kind] ?? []) if (hidden(change[key])) change[key] = null;
     return { position, at: at.toISOString(), actor: named(names, actor), kind, change };
   });
 }

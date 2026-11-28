@@ -57,7 +57,7 @@ Shown at every Level, computed from History (ADR 0002): Throughput, Cycle Time, 
 - **Re-parenting a Work Item**: allowed within its Level Scheme. The derived States of both the old and new parents update.
 - **Moving a Work Item to another Board**: allowed between Boards at the same Level. It lands in the first Column mapped to its current State and keeps its History.
 - **Archiving**: nothing is deleted. Archived items are hidden and excluded from all metrics, past ones included. Archiving a parent detaches its children rather than archiving them.
-- **Leavers**: disabling a Local Account offboards its Member: their Grants are revoked and they are removed as Owner from Work Items that are not Done. A System Administrator can also offboard any Member by hand. A Member disabled in the identity provider loses their Session within the hour and cannot sign in again, but is not offboarded automatically (ADR 0010). When kantban itself makes a change it is recorded as the actor (`system`).
+- **Leavers**: disabling a Local Account offboards its Member: their Grants are revoked and they are removed as Owner from Work Items that are not Done. A System Administrator can also offboard any Member by hand. A Member disabled in the identity provider loses their Session within the hour and cannot sign in again, but is not offboarded automatically and keeps any Personal Access Tokens until then (ADR 0010). When kantban itself makes a change it is recorded as the actor (`system`).
 
 ## Out of scope for the prototype
 

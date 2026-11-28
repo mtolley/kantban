@@ -83,6 +83,14 @@ describe("Personal Access Tokens", () => {
     ]).toEqual([403, 403, 403]);
   });
 
+  test("a token cannot reset anyone's password, its own Member's included", async () => {
+    const e = await enterprise();
+    const admin = (await create(e, e.admin)).json().token;
+    const statuses = [];
+    for (const memberId of [e.adminId, e.carlId]) statuses.push((await e.api.post(admin, `/v1/members/${memberId}/password-reset`, { password: "taken over" })).statusCode);
+    expect(statuses).toEqual([403, 403]);
+  });
+
   test("creating and revoking are recorded in History", async () => {
     const e = await enterprise();
     const { id } = (await create(e, e.carl)).json();
