@@ -1,4 +1,4 @@
-import type { HistoryEntry, Snapshot } from "@kantban/domain";
+import type { Snapshot } from "@kantban/domain";
 import { sql } from "kysely";
 import pg from "pg";
 import type { Queryable } from "../db/store.ts";
@@ -21,10 +21,10 @@ type Announcement = { position: number; boards: string[] };
 
 /**
  * The Boards whose view a command changed (ADR 0009): Boards and Columns that changed, the Boards of Work Items
- * that changed (both Boards of a hand-over), Boards named in its History (Breaches), and the Boards holding
- * children of a Work Item whose title or Column changed, since their cards show its summary.
+ * that changed (both Boards of a hand-over), and the Boards holding children of a Work Item whose title or
+ * Column changed, since their cards show its summary. A Breach always comes with one of these changes.
  */
-export async function boardsTouched(db: Queryable, before: Snapshot, after: Snapshot, history: HistoryEntry[]): Promise<string[]> {
+export async function boardsTouched(db: Queryable, before: Snapshot, after: Snapshot): Promise<string[]> {
   const touched = new Set<string>();
   const differing = <T extends { id: string }>(old: T[], next: T[]): [T | undefined, T | undefined][] => {
     const oldById = new Map(old.map((x) => [x.id, x]));
@@ -39,10 +39,6 @@ export async function boardsTouched(db: Queryable, before: Snapshot, after: Snap
   for (const [was, is] of differing(before.flow.workItems, after.flow.workItems)) {
     for (const item of [was, is]) if (item !== undefined) touched.add(item.boardId);
     if (was !== undefined && (is === undefined || was.title !== is.title || was.columnId !== is.columnId)) summariesChanged.push(was.id);
-  }
-  for (const entry of history) {
-    const boardId = (entry as { boardId?: unknown }).boardId;
-    if (typeof boardId === "string") touched.add(boardId);
   }
   if (summariesChanged.length > 0) {
     const children = await db.selectFrom("work_items").select("board_id").distinct().where("parent_id", "in", summariesChanged).execute();

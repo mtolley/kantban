@@ -6,7 +6,7 @@ import { buildApp } from "./app.ts";
 import { runCommand } from "./commands/run-command.ts";
 import { connect, type Db } from "./db/connect.ts";
 import { readSnapshot } from "./db/store.ts";
-import { listenForBoardChanges, type BoardChanges } from "./live/board-changes.ts";
+import { announceBoardChanges, listenForBoardChanges, type BoardChanges } from "./live/board-changes.ts";
 import { prepare } from "./start.ts";
 import { freshDatabaseUrl } from "./test/database.ts";
 
@@ -285,6 +285,15 @@ describe("Across replicas", () => {
     expect(await stream.next()).toEqual({ event: "changed", data: { position: null } });
     await add(app, carl, "mri-board", "m-todo", "After the drop");
     expect(await stream.next()).toEqual({ event: "changed", data: { position: await latestPosition(db) } });
+  });
+
+  test("a change touching more Boards than one announcement can hold reaches them all", async () => {
+    const { db, changes } = await enterprise();
+    const boards = Array.from({ length: 400 }, (_, i) => `board-${String(i).padStart(40, "0")}`);
+    const heard = new Set<string>();
+    for (const board of boards) changes.subscribe(board, (position) => position === 7 && heard.add(board));
+    await db.transaction().execute((tx) => announceBoardChanges(tx, boards, 7));
+    await expect.poll(() => heard.size).toBe(400);
   });
 });
 

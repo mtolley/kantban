@@ -45,7 +45,7 @@ export async function runCommand(
       await writeChanges(tx, before, outcome.snapshot);
       const position = await appendHistory(tx, outcome.history);
       // Announced in this transaction, so subscribers on every replica hear of it only once it commits (ADR 0009).
-      if (position !== undefined) await announceBoardChanges(tx, await boardsTouched(tx, before, outcome.snapshot, outcome.history), position);
+      if (position !== undefined) await announceBoardChanges(tx, await boardsTouched(tx, before, outcome.snapshot), position);
       await options.alongside?.(tx);
     }
     if (idempotencyKey !== undefined) {
