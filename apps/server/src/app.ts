@@ -9,6 +9,7 @@ import { boardRoutes } from "./http/boards.ts";
 import { eventRoutes } from "./http/events.ts";
 import type { Context } from "./http/context.ts";
 import type { BoardChanges } from "./live/board-changes.ts";
+import { personalAccessTokenRoutes } from "./http/personal-access-tokens.ts";
 import { sessionRoutes } from "./http/session.ts";
 import { workItemRoutes } from "./http/work-items.ts";
 
@@ -52,6 +53,7 @@ export function buildApp({
     });
     await routes.register(sessionRoutes(context));
     await routes.register(accountRoutes(context));
+    await routes.register(personalAccessTokenRoutes(context));
     await routes.register(boardRoutes(context));
     await routes.register(eventRoutes(context, changes, heartbeatMs));
     await routes.register(workItemRoutes(context));

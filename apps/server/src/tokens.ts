@@ -32,11 +32,47 @@ export async function issueSession(db: Queryable, memberId: string, now: Date, c
   return token;
 }
 
+export const PERSONAL_ACCESS_TOKEN_DAYS = { default: 90, longest: 365 };
+
+/** Issues a Personal Access Token: shown once, stored only as a hash, and good until it expires or is revoked. */
+export async function issuePersonalAccessToken(
+  db: Queryable,
+  token: { id: string; memberId: string; name: string; expiresAt: Date },
+  now: Date,
+): Promise<string> {
+  const secret = `kbp_${randomBytes(32).toString("base64url")}`;
+  await db
+    .insertInto("tokens")
+    .values({
+      hash: hashOf(secret),
+      member_id: token.memberId,
+      kind: "personalAccessToken",
+      created_at: now,
+      last_used_at: now,
+      expires_at: token.expiresAt,
+      credential_version: null,
+      id: token.id,
+      name: token.name,
+    })
+    .execute();
+  return secret;
+}
+
 /**
  * The Member a bearer token belongs to, if it is current. Using it keeps an idle Session alive, unless `use` is
  * false: an open event stream re-checking its token is not activity.
  */
-export async function authenticate(db: Queryable, token: string, now: Date, { use = true }: { use?: boolean } = {}): Promise<string | undefined> {
+export async function authenticate(db: Queryable, token: string, now: Date, options: { use?: boolean } = {}): Promise<string | undefined> {
+  return (await identify(db, token, now, options))?.memberId;
+}
+
+/** As `authenticate`, also saying whether the token is a Session's or a Personal Access Token. */
+export async function identify(
+  db: Queryable,
+  token: string,
+  now: Date,
+  { use = true }: { use?: boolean } = {},
+): Promise<{ memberId: string; kind: "session" | "personalAccessToken" } | undefined> {
   const hash = hashOf(token);
   const found = await db
     .selectFrom("tokens")
@@ -46,27 +82,31 @@ export async function authenticate(db: Queryable, token: string, now: Date, { us
     .executeTakeFirst();
   if (found === undefined) return undefined;
   const idleSince = now.getTime() - found.last_used_at.getTime();
-  // A disabled account, or a password changed since the token was issued, ends it whatever raced with what.
-  const superseded = found.disabled === true || (found.current_version !== null && found.current_version !== found.credential_version);
+  // A disabled account, or a password changed since a Session was issued, ends it whatever raced with what.
+  // A Personal Access Token is not tied to the password: it lasts until it expires or is revoked.
+  const stale = found.kind === "session" && found.current_version !== null && found.current_version !== found.credential_version;
+  const superseded = found.disabled === true || stale;
   if (superseded || now >= found.expires_at || (found.kind === "session" && idleSince >= SESSION_IDLE)) {
     await db.deleteFrom("tokens").where("hash", "=", hash).execute();
     return undefined;
   }
   if (use) await db.updateTable("tokens").set({ last_used_at: now }).where("hash", "=", hash).execute();
-  return found.member_id;
+  return { memberId: found.member_id, kind: found.kind === "session" ? "session" : "personalAccessToken" };
 }
 
 export async function revokeToken(db: Queryable, token: string): Promise<void> {
   await db.deleteFrom("tokens").where("hash", "=", hashOf(token)).execute();
 }
 
-export async function revokeAllTokens(db: Queryable, memberId: string, except?: string): Promise<void> {
-  let query = db.deleteFrom("tokens").where("member_id", "=", memberId);
-  if (except !== undefined) query = query.where("hash", "!=", hashOf(except));
-  await query.execute();
+export async function revokeAllTokens(db: Queryable, memberId: string): Promise<void> {
+  await db.deleteFrom("tokens").where("member_id", "=", memberId).execute();
 }
 
-/** Moves a Local Account to a new credential version, so every token issued before stops working. */
+/**
+ * Moves a Local Account to a new credential version, so every Session issued before stops working. When the
+ * Member changed their own password, the Session they did it from (`keep`) carries on and so do their Personal
+ * Access Tokens; otherwise (a reset or disabling) every token of theirs is revoked.
+ */
 export async function supersedeCredentials(db: Queryable, memberId: string, keep?: string): Promise<void> {
   const updated = await db
     .updateTable("local_accounts")
@@ -77,5 +117,6 @@ export async function supersedeCredentials(db: Queryable, memberId: string, keep
   if (keep !== undefined && updated !== undefined) {
     await db.updateTable("tokens").set({ credential_version: updated.credential_version }).where("hash", "=", hashOf(keep)).execute();
   }
-  await revokeAllTokens(db, memberId, keep);
+  if (keep === undefined) await revokeAllTokens(db, memberId);
+  else await db.deleteFrom("tokens").where("member_id", "=", memberId).where("kind", "=", "session").where("hash", "!=", hashOf(keep)).execute();
 }

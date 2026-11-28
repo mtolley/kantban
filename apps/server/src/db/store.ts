@@ -196,9 +196,9 @@ export async function writeChanges(db: Queryable, before: Snapshot, after: Snaps
  * Appends History, keeping the identities it concerns in indexed columns for audit and metrics queries.
  * Returns the position of the last entry appended, if any were.
  */
-export async function appendHistory(db: Queryable, entries: HistoryEntry[]): Promise<number | undefined> {
+export async function appendHistory(db: Queryable, entries: (HistoryEntry | ServerHistoryEntry)[]): Promise<number | undefined> {
   if (entries.length === 0) return undefined;
-  const field = (entry: HistoryEntry, key: string): string | null => {
+  const field = (entry: HistoryEntry | ServerHistoryEntry, key: string): string | null => {
     const value = (entry as Record<string, unknown>)[key];
     return typeof value === "string" ? value : null;
   };
@@ -221,8 +221,17 @@ export async function appendHistory(db: Queryable, entries: HistoryEntry[]): Pro
   return Math.max(...appended.map((row) => Number(row.id)));
 }
 
+/**
+ * History of what the server itself manages and the domain never decides: Personal Access Tokens and how the
+ * install signs people in. It is recorded in the same table, with the same stamp.
+ */
+export type ServerHistoryEntry = { at: Date; actor: string } & (
+  | { kind: "personalAccessTokenCreated"; memberId: string; tokenId: string; name: string; expiresAt: string }
+  | { kind: "personalAccessTokenRevoked"; memberId: string; tokenId: string }
+);
+
 /** The Board a Work Item moved to or was added on, for History entries that record a Position. */
-function movedTo(entry: HistoryEntry): string | null {
+function movedTo(entry: HistoryEntry | ServerHistoryEntry): string | null {
   const to = (entry as { to?: unknown }).to;
   return typeof to === "object" && to !== null && "boardId" in to && typeof to.boardId === "string" ? to.boardId : null;
 }

@@ -5,7 +5,7 @@ import type { Db } from "../db/connect.ts";
 import type { Database } from "../db/schema.ts";
 import { hashPassword, verifyPassword } from "../passwords.ts";
 import { issueSession, revokeToken, supersedeCredentials } from "../tokens.ts";
-import { bearerToken, noContent, problem, signedIn, text, type Context } from "./context.ts";
+import { bearerToken, noContent, problem, signedIn, signedInWithSession, text, type Context } from "./context.ts";
 
 const LOCKOUT_FAILURES = 3;
 const LOCKOUT = 30 * 60 * 1000;
@@ -82,7 +82,7 @@ export const sessionRoutes =
         },
       },
       async (request, reply) => {
-        const memberId = await signedIn(context, request, reply);
+        const memberId = await signedInWithSession(context, request, reply);
         if (memberId === undefined) return reply;
         const { currentPassword, newPassword } = request.body;
         const account = await db.selectFrom("local_accounts").selectAll().where("member_id", "=", memberId).executeTakeFirst();

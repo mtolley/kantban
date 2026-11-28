@@ -45,6 +45,9 @@ export interface Database {
     last_used_at: Date;
     expires_at: Date;
     credential_version: number | null;
+    /** Personal Access Tokens only. */
+    id: string | null;
+    name: string | null;
   };
   sign_in_log: { id: Generated<string>; at: Date; username: string; address: string; member_id: string | null; succeeded: boolean };
   idempotency_keys: {

@@ -3,7 +3,7 @@ import type { FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { runCommand, type Alongside, type CommandResult } from "../commands/run-command.ts";
 import type { Db } from "../db/connect.ts";
-import { authenticate } from "../tokens.ts";
+import { authenticate, identify } from "../tokens.ts";
 
 /** What every route needs: the database and the clock. */
 export type Context = { db: Db; now: () => Date };
@@ -27,6 +27,18 @@ export async function signedIn({ db, now }: Context, request: FastifyRequest, re
   const memberId = token === undefined ? undefined : await authenticate(db, token, now());
   if (memberId === undefined) void reply.code(401).send({ error: "Sign in first" });
   return memberId;
+}
+
+/**
+ * As `signedIn`, but only for a Session: a Personal Access Token is answered with 403. For what an integration
+ * must never do on a Member's behalf, such as managing tokens or changing a password.
+ */
+export async function signedInWithSession({ db, now }: Context, request: FastifyRequest, reply: FastifyReply): Promise<string | undefined> {
+  const token = bearerToken(request);
+  const identity = token === undefined ? undefined : await identify(db, token, now());
+  if (identity === undefined) void reply.code(401).send({ error: "Sign in first" });
+  else if (identity.kind !== "session") void reply.code(403).send({ error: "A Personal Access Token cannot do this; sign in instead", refusal: "forbidden" });
+  return identity?.kind === "session" ? identity.memberId : undefined;
 }
 
 /**

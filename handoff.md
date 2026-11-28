@@ -9,8 +9,8 @@ The user said: take kantban through to the finished product. They authorised eve
 ## Plan to v1.0 (tick these off as they land on `main`)
 
 - [x] Slice 4, live updates (ADR 0009), merged to `main`.
-- [ ] Rest of the API: `GET /v1/work-items/{id}`, `…/tree`, `…/history`, `…/metrics`, `GET /v1/boards/{id}/metrics`; Dependencies, Owners, archiving, re-parenting, hand-over to another Board, offboarding; cards show open Dependencies and Reopens, Boards show Breaches; a member directory; idempotency keys deleted after 24 hours.
-- [ ] Personal Access Tokens.
+- [x] Rest of the API: `GET /v1/work-items/{id}`, `…/tree`, `…/history`, `…/metrics`, `GET /v1/boards/{id}/metrics`; Dependencies, Owners, archiving, re-parenting, hand-over to another Board, offboarding; cards show open Dependencies and Reopens, Boards show Breaches; a member directory; idempotency keys deleted after 24 hours.
+- [x] Personal Access Tokens (managing them takes a Session; they survive the Member's own password change but not a reset, disabling or offboarding).
 - [ ] Login Mode and OIDC, the one-time migration, leavers detected at sign-in.
 - [ ] `apps/web`: React + Vite single-page app, served by the server.
 - [ ] Packaging and CI: Dockerfile, docker-compose, Helm chart, zipped distribution (PGlite), GitHub Actions, lint with the ADR 0004 rule.
@@ -19,7 +19,8 @@ The user said: take kantban through to the finished product. They authorised eve
 ## Where things stand
 
 - Everything listed as done in the plan is on `main` locally; `origin/main` is behind.
-- Tests when this was last updated: 216 domain, 75 server, all passing; typecheck clean.
+- Tests when this was last updated: 221 domain, 115 server, all passing; typecheck clean.
+- Server tests share a fixture, `apps/server/src/test/enterprise.ts`. Deliberate-break checks have been run only for live updates so far; run one over the later slices in the final pass.
 
 ## How we work (the user expects this)
 
